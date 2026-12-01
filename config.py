@@ -24,6 +24,7 @@ ADMINS = _ints(os.environ.get("ADMINS", ""))
 DB_CHANNEL = int(os.environ.get("DB_CHANNEL", "0") or 0)
 LOG_CHANNEL = int(os.environ.get("LOG_CHANNEL", "0") or 0)
 BASE_URL = (os.environ.get("BASE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").rstrip("/")
+VERSION = "1.0.0"
 PORT = int(os.environ.get("PORT", "8080") or 8080)
 
 # anti-bypass: minimum seconds before a shortener verification / ad is accepted

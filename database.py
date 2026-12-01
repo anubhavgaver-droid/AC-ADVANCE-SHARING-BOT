@@ -37,7 +37,8 @@ DEFAULTS = {
     "fsub_msg": "📢 <b>Join our channel(s) first</b>\n\nJoin the channel(s) below, then tap Try Again.",
     # message look
     "caption": "",
-    "thumb": "",
+    "thumb": "",  # default photo for every screen that has no own photo
+    "thumbs": {},  # own photo per screen: start, help, about, features, verify, monetag, done, fsub, premium, autodel
     "buttons": [],
     "autodel_on": False,
     "autodel_time": 1800,

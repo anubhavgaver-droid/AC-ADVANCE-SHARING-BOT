@@ -14,7 +14,7 @@ from pyrogram import filters
 from pyrogram.errors import MessageNotModified
 from pyrogram.types import InlineKeyboardButton as B
 from pyrogram.types import InlineKeyboardMarkup as M
-from pyrogram.types import WebAppInfo
+from pyrogram.types import InputMediaPhoto, WebAppInfo
 
 import config
 from database import S
@@ -178,14 +178,40 @@ def buttons_markup():
     return kb(rows) if rows else None
 
 
-async def send_ui(client, chat_id, text, markup=None):
-    """Sends with the custom thumbnail (if set) so every user screen looks the same."""
-    if S["thumb"]:
+def thumb_for(key):
+    return (S["thumbs"].get(key) if key else None) or S["thumb"]
+
+
+async def send_ui(client, chat_id, text, markup=None, key=None):
+    """Sends a user screen with its own thumbnail (or the default one, if any)."""
+    thumb = thumb_for(key)
+    if thumb:
         try:
-            return await client.send_photo(chat_id, S["thumb"], caption=text, reply_markup=markup)
+            return await client.send_photo(chat_id, thumb, caption=text, reply_markup=markup)
         except Exception:
             pass
     return await client.send_message(chat_id, text, reply_markup=markup)
+
+
+async def show(client, msg, key, text, markup=None):
+    """Shows a screen by EDITING the current message (photo <-> photo / text <-> text); resends only if the type changes."""
+    thumb, has_photo = thumb_for(key), bool(msg.photo)
+    try:
+        if thumb and has_photo:
+            await msg.edit_media(InputMediaPhoto(thumb, caption=text), reply_markup=markup)
+            return
+        if not thumb and not has_photo:
+            await msg.edit_text(text, reply_markup=markup)
+            return
+    except MessageNotModified:
+        return
+    except Exception:
+        pass
+    try:
+        await msg.delete()
+    except Exception:
+        pass
+    await send_ui(client, msg.chat.id, text, markup, key)
 
 
 async def edit_ui(msg, text, markup=None):
