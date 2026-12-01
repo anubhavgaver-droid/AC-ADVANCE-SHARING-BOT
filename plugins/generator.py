@@ -17,6 +17,23 @@ CANCEL_LINE = "\n\n/cancel - cancel this process."
 KEYS = ReplyKeyboardMarkup([[KeyboardButton("❌"), KeyboardButton("✅")]], resize_keyboard=True)
 
 
+async def _say(m, st, text, **kw):
+    """Replies and remembers the message, so the chat can be cleaned up when the link is ready."""
+    r = await m.reply(text, **kw)
+    st.setdefault("trash", []).append(r.id)
+    return r
+
+
+async def _cleanup(client, chat_id, st):
+    """Deletes the prompts, the files the admin sent and the helper replies. Only the link message stays."""
+    ids = list(dict.fromkeys(st.get("trash", [])))
+    for i in range(0, len(ids), 100):
+        try:
+            await client.delete_messages(chat_id, ids[i:i + 100])
+        except Exception:
+            pass
+
+
 async def _need_db(m):
     if db_channel():
         return True
@@ -48,6 +65,7 @@ async def _finish(msg, uid, kind, payload=None, **data):
             await msg.delete()
         except Exception:
             pass
+        return True
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -56,14 +74,16 @@ async def _finish(msg, uid, kind, payload=None, **data):
             await msg.edit_text(err)
         except Exception:
             await msg.reply(err)
+        return False
 
 
 # ---------------------------------------------------------------- /link
 @Client.on_message(filters.command("link") & filters.private & ADMIN)
 async def c_link(client, m):
     if await _need_db(m):
-        set_state(m.from_user.id, "link")
-        await m.reply("Send me your message which you want to store" + CANCEL_LINE)
+        st = {"trash": []}
+        set_state(m.from_user.id, "link", trash=st["trash"])
+        await _say(m, st, "Send me your message which you want to store" + CANCEL_LINE)
 
 
 @action("link")
@@ -74,14 +94,17 @@ async def a_link(client, m, st):
         c = await m.copy(db_channel())
     except Exception as e:
         return await wait.edit_text(f"❌ Could not save to the database channel.\n<code>{e}</code>")
-    await _finish(wait, m.from_user.id, "single", payload=encode_payload("s", abs(db_channel()), c.id))
+    st["trash"].append(m.id)
+    if await _finish(wait, m.from_user.id, "single", payload=encode_payload("s", abs(db_channel()), c.id)):
+        await _cleanup(client, m.chat.id, st)
 
 
 # ---------------------------------------------------------------- /batch (first + last message of a channel)
 @Client.on_message(filters.command("batch") & filters.private & ADMIN)
 async def c_batch(client, m):
-    set_state(m.from_user.id, "batch", step=1)
-    await m.reply("Forward the <b>first</b> message from your channel (with forward tag) or send its post link." + CANCEL_LINE)
+    st = {"trash": []}
+    set_state(m.from_user.id, "batch", step=1, trash=st["trash"])
+    await _say(m, st, "Forward the <b>first</b> message from your channel (with forward tag) or send its post link." + CANCEL_LINE)
 
 
 async def _end(client, m):
@@ -99,9 +122,10 @@ async def _end(client, m):
 
 @action("batch")
 async def a_batch(client, m, st):
+    st["trash"].append(m.id)
     r = await _end(client, m)
     if not r:
-        return await m.reply("❌ Invalid link. Forward a message from the channel or send a valid post link.")
+        return await _say(m, st, "❌ Invalid link. Forward a message from the channel or send a valid post link.")
     ch, mid = r
     try:
         me = await client.get_chat_member(ch, "me")
@@ -109,17 +133,18 @@ async def a_batch(client, m, st):
     except Exception:
         is_admin = False
     if not is_admin:
-        return await m.reply("❌ Make me an admin in that channel first, then try again.")
+        return await _say(m, st, "❌ Make me an admin in that channel first, then try again.")
     uid = m.from_user.id
     if st["step"] == 1:
         st.update(step=2, ch=ch, first=mid)
-        return await m.reply("Now forward the <b>last</b> message from the same channel (or send its post link)." + CANCEL_LINE)
+        return await _say(m, st, "Now forward the <b>last</b> message from the same channel (or send its post link)." + CANCEL_LINE)
     if ch != st["ch"]:
-        return await m.reply("❌ Both messages must be from the same channel.")
+        return await _say(m, st, "❌ Both messages must be from the same channel.")
     clear_state(uid)
     a, b = sorted((st["first"], mid))
     wait = await m.reply("🔄 Processing...")
-    await _finish(wait, uid, "batch", payload=encode_payload("b", abs(ch), a, b))
+    if await _finish(wait, uid, "batch", payload=encode_payload("b", abs(ch), a, b)):
+        await _cleanup(client, m.chat.id, st)
 
 
 # ---------------------------------------------------------------- custom / multiple batch + special link
@@ -128,9 +153,10 @@ async def c_collect(client, m):
     if not await _need_db(m):
         return
     kind = {"custom_batch": "custom", "multiple_batch": "multiple", "special_link": "special"}[m.command[0].lower()]
+    st = {"trash": []}
     set_state(m.from_user.id, "collect", kind=kind, items=[], inflight=0, last=0.0,
-              lock=asyncio.Lock(), finishing=False)
-    await m.reply(
+              lock=asyncio.Lock(), finishing=False, trash=st["trash"])
+    await _say(m, st,
         "Send me your messages which you want to store...\n"
         + ("You can send multiple messages at once.\n\n" if kind != "custom" else "Send them one by one.\n\n")
         + "Send ✅ to finish.\nSend ❌ to cancel.\n\n⏱ Auto-cancel after ten minutes of inactivity.",
@@ -150,8 +176,11 @@ async def a_collect(client, m, st):
     uid, txt = m.from_user.id, (m.text or "").strip()
     if txt == "❌":
         clear_state(uid)
+        st["trash"].append(m.id)
+        await _cleanup(client, m.chat.id, st)
         return await m.reply("❌ Process cancelled.", reply_markup=ReplyKeyboardRemove())
     if txt == "✅":
+        st["trash"].append(m.id)
         if st["finishing"]:
             return
         if not st["items"] and st["inflight"] == 0:
@@ -163,7 +192,9 @@ async def a_collect(client, m, st):
         ids = [saved for _, saved in sorted(st["items"])]  # original send order
         if not ids:
             return await wait.edit_text("❌ No file could be saved. Try again.")
-        return await _finish(wait, uid, st["kind"], channel=db_channel(), ids=ids)
+        if await _finish(wait, uid, st["kind"], channel=db_channel(), ids=ids):
+            await _cleanup(client, m.chat.id, st)
+        return
     st["inflight"] += 1
     st["last"] = time.time()
     try:
@@ -172,6 +203,7 @@ async def a_collect(client, m, st):
                 async with st["lock"]:  # one copy at a time keeps order and avoids flood limits
                     c = await m.copy(db_channel())
                 st["items"].append((m.id, c.id))
+                st["trash"].append(m.id)
                 break
             except FloodWait as e:
                 await asyncio.sleep(e.value + 1)
@@ -183,7 +215,7 @@ async def a_collect(client, m, st):
         st["inflight"] -= 1
         st["last"] = time.time()
     if st["kind"] == "custom":
-        await m.reply(f"✅ Saved ({len(st['items'])})", quote=True)
+        await _say(m, st, f"✅ Saved ({len(st['items'])})", quote=True)
 
 
 # ---------------------------------------------------------------- special link settings

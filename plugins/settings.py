@@ -227,8 +227,9 @@ def _has_thumb(key):
 def sc_th():
     text = ("🖼 <b>Thumbnail</b>\n\n<blockquote>Pick a screen and add or delete its own photo. A screen without its own photo "
             "uses “All other screens”. Photos show on the start page, verification, ads, force subscribe, premium, auto delete "
-            "and more.</blockquote>")
-    rows = [[(f"{label} {ok(_has_thumb(k))}", f"s:thk:{k}")] for k, label in THUMBS]
+            "and more.\n\nBlur: one switch for all photos. ON shows every thumbnail blurred (Telegram spoiler, tap to reveal), OFF shows them normal.</blockquote>")
+    rows = [[(f"🌫 Blur All Thumbnails - {'ON ✅' if S['thumb_blur'] else 'OFF ❌'}", "s:thb")]]
+    rows += [[(f"{label} {ok(_has_thumb(k))}", f"s:thk:{k}")] for k, label in THUMBS]
     return text, kb(rows + [[back()]])
 
 
@@ -303,7 +304,7 @@ async def ask(q, act, prompt, **ctx):
 NAV = {"main": "main", "mt": "mt", "mta": "mt_acc", "mtm": "mt_mode", "pp": "pp", "ppp": "pp_plans", "ppu": "pp_upi",
        "fl": "fl", "rf": "rf", "tv": "tv", "tvd": "tv_dur", "fs": "fs", "cap": "cap", "th": "th", "thk": "th_key", "bt": "bt", "ad": "ad",
        "pl": "pl", "db": "db", "lg": "lg", "vs": "vs", "vsi": "vs_time", "fsc": "fs_ch"}
-TOGGLES = {"ppo": ("premium_on", "pp"), "fst": ("fsub_on", "fs"), "ado": ("autodel_on", "ad"), "adg": ("getagain", "ad"),
+TOGGLES = {"thb": ("thumb_blur", "th"), "ppo": ("premium_on", "pp"), "fst": ("fsub_on", "fs"), "ado": ("autodel_on", "ad"), "adg": ("getagain", "ad"),
            "plt": ("perm_on", "pl"), "prot": ("protect", "main"), "rft": ("refer_on", "rf")}
 ASKS = {  # name: (action, prompt)
     "mtz": ("mt_zone", "Now send me your Monetag Zone ID."), "mtt": ("mt_tut", "Send the link of your ads tutorial video."),
