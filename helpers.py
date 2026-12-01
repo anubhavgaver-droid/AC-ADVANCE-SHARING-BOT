@@ -20,6 +20,7 @@ import config
 from database import S
 
 BOT = {"username": "", "id": 0}
+START = time.time()
 IST = timezone(timedelta(hours=5, minutes=30))  # Asia/Kolkata
 
 ADMIN = filters.create(
