@@ -1,1 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Verify</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --fg: var(--tg-theme-text-color, #16181d);
+    --muted: var(--tg-theme-hint-color, #6b7280);
+    --accent: var(--tg-theme-button-color, #2f7cf6);
+    --accent-fg: var(--tg-theme-button-text-color, #ffffff);
+    --ok: #1f9d55;
+    --bad: #d6453d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: var(--tg-theme-bg-color, #14161a); --fg: var(--tg-theme-text-color, #eef0f3); }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: grid; place-items: center;
+    padding: env(safe-area-inset-top) 20px env(safe-area-inset-bottom);
+  }
+  main { width: 100%; max-width: 360px; text-align: center; }
+  .mark {
+    width: 72px; height: 72px; margin: 0 auto 20px; border-radius: 50%;
+    border: 2px solid var(--accent); display: grid; place-items: center; color: var(--accent);
+    transition: background .25s, color .25s, border-color .25s;
+  }
+  .mark svg { width: 34px; height: 34px; }
+  .mark.done { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .mark.fail { border-color: var(--bad); color: var(--bad); }
+  h1 { font-size: 22px; line-height: 1.25; margin: 0 0 8px; font-weight: 650; }
+  p { margin: 0; color: var(--muted); }
+  button {
+    margin-top: 28px; width: 100%; padding: 16px; border: 0; border-radius: 14px;
+    background: var(--accent); color: var(--accent-fg); font: inherit; font-weight: 600; cursor: pointer;
+  }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
+  #status { margin-top: 14px; min-height: 1.5em; font-size: 14px; }
+  #status.bad { color: var(--bad); }
+  @media (prefers-reduced-motion: reduce) { .mark { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="mark" id="mark" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/><path id="tick" d="M9 12l2 2 4-4" opacity="0"/>
+    </svg>
+  </div>
+  <h1 id="title">Verify to continue</h1>
+  <p id="sub">Watch a short ad to unlock your file. It takes about 10 seconds.</p>
+  <button id="go" type="button" disabled>Verify &amp; Continue</button>
+  <p id="status" role="status" aria-live="polite">Loading…</p>
+</main>
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+const t = new URLSearchParams(location.search).get("t");
+const $ = (id) => document.getElementById(id);
+let zone = null;
 
+function status(msg, bad) { $("status").textContent = msg || ""; $("status").className = bad ? "bad" : ""; }
+function fail(msg) { $("mark").className = "mark fail"; $("title").textContent = "Can't verify"; status(msg, true); }
+
+async function api(path) {
+  const r = await fetch(path, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ t, initData: tg ? tg.initData : "" }),
+  });
+  return r.json();
+}
+
+function loadSdk(z) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://libtl.com/sdk.js";
+    s.dataset.zone = z;
+    s.dataset.sdk = "show_" + z;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error("sdk"));
+    document.head.appendChild(s);
+  });
+}
+
+async function init() {
+  if (!tg || !tg.initData) return fail("Open this page from the bot.");
+  try {
+    const r = await api("/api/ad/init");
+    if (!r.ok) return fail(r.error);
+    zone = r.zone;
+    await loadSdk(zone);
+    $("go").disabled = false;
+    status("");
+  } catch (e) {
+    fail("The ad could not load. Check your connection and reopen.");
+  }
+}
+
+$("go").addEventListener("click", async () => {
+  const btn = $("go");
+  btn.disabled = true;
+  status("Loading ad…");
+  try {
+    const s = await api("/api/ad/start");
+    if (!s.ok) throw new Error(s.error);
+    await window["show_" + zone]();
+    status("Checking…");
+    const r = await api("/api/ad/done");
+    if (!r.ok) { status(r.error, true); btn.disabled = false; return; }
+    $("mark").className = "mark done";
+    $("tick").setAttribute("opacity", "1");
+    $("title").textContent = "Verified";
+    $("sub").textContent = "Go back to the chat and tap Get File.";
+    btn.hidden = true;
+    status("");
+    setTimeout(() => tg && tg.close(), 1200);
+  } catch (e) {
+    status("The ad did not finish. Tap Verify & Continue to try again.", true);
+    btn.disabled = false;
+  }
+});
+
+init();
+</script>
+</body>
+</html>
