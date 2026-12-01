@@ -103,6 +103,15 @@ class _Settings:
 S = _Settings()
 
 
+async def write_test():
+    """Returns None if MongoDB accepts writes, otherwise the error text."""
+    try:
+        await cfg.update_one({"_id": "_ping"}, {"$set": {"t": time.time()}}, upsert=True)
+        return None
+    except Exception as e:
+        return f"{e.__class__.__name__}: {str(e)[:300]}"
+
+
 async def migrate_links():
     """One-time: copy links created by the previous build (collection "links")."""
     n = 0

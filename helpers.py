@@ -166,7 +166,7 @@ def make_link(payload):
     if S["perm_on"]:
         base = S["perm_base"]
         if base:  # your Vercel redirector: https://your-redirector.vercel.app/<payload>
-            return f"{base.rstrip('/')}/{payload}"
+            return f"{base.rstrip('/')}/?p={payload}"
         if config.BASE_URL:  # built-in: always points to the current bot
             return f"{config.BASE_URL}/go/{payload}"
     return tg

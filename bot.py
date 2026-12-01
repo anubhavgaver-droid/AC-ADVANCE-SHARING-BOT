@@ -20,6 +20,8 @@ async def main():
     saved = await database.cfg.find_one({"_id": "main"}) is not None
     print(f"MongoDB database '{database.db.name}' | settings stored: {saved} | links: "
           f"{await database.links.count_documents({})} (migrated {moved}) | users: {await database.users.count_documents({})}")
+    werr = await database.write_test()
+    print("MongoDB WRITE TEST:", "OK" if not werr else f"FAILED -> {werr}")
     app = Client(
         "filestore", api_id=config.API_ID, api_hash=config.API_HASH, bot_token=config.BOT_TOKEN,
         plugins=dict(root="plugins"), workers=50, parse_mode=enums.ParseMode.HTML, sleep_threshold=10,
