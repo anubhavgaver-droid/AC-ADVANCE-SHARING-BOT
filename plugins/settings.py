@@ -9,6 +9,7 @@ from pyrogram import Client, filters
 from pyrogram.enums import ChatMemberStatus
 
 import config
+import database
 from database import S, add_premium, stats, users
 from helpers import ADMIN, BOT, IST, edit_ui, fmt_duration, fwd_info, ist_date, kb, mention, parse_duration
 from plugins.router import action, clear_state, set_state
@@ -242,12 +243,13 @@ def sc_pl():
     text = ("♾ <b>Permanent Link</b>\n\n<blockquote>Generated links go through your redirector page, so they keep working even "
             "if the bot username changes. Put your redirector URL below.</blockquote>\n\n"
             f"Status: {ok(S['perm_on'])}\n"
-            f"Redirector: <code>{esc(S['perm_base']) or 'built-in (your server /go/...)'}</code>\n"
-            f"Query parameter: <code>{esc(S['perm_param'])}</code>\n\n"
-            "Leave the redirector empty to use the built-in permanent link: it opens a page on your server and sends the "
-            "user to the current bot.")
+            f"Redirector: <code>{esc(S['perm_base']) or 'built-in (your server /go/...)'}</code>\n\n"
+            "Put your Vercel redirector URL here (example: https://your-redirector.vercel.app). Links become "
+            "<code>redirector/&lt;code&gt;</code> and the page asks this bot's server for the current bot username, "
+            "so they keep working after you change the bot token.\n\n"
+            "Leave it empty to use the built-in link on your own server.")
     return text, kb([[(f"Permanent Link - {ok(S['perm_on'])}", "s:plt")], [("Set Redirector URL", "s:plu")],
-                     [("Set Parameter Name", "s:plp")], [("Use Built-in Link", "s:plc")], [back()]])
+                     [("Use Built-in Link", "s:plc")], [back()]])
 
 
 def _chan_screen(key, title, note):
@@ -755,3 +757,12 @@ async def a_tv_log(client, m, st):
 async def settings_cmd(client, m):
     text, markup = sc_main()
     await m.reply(text, reply_markup=markup)
+
+
+@Client.on_message(filters.command("dbinfo") & filters.private & ADMIN)
+async def dbinfo(client, m):
+    """Shows where the data lives, so you can check it survives restarts."""
+    saved = await database.cfg.find_one({"_id": "main"}) is not None
+    await m.reply(
+        f"🗄 <b>Database</b>\n\nName: <code>{database.db.name}</code>\nSettings saved: {'yes ✅' if saved else 'no ❌'}\n"
+        f"Links: <b>{await database.links.count_documents({})}</b>\nUsers: <b>{await database.users.count_documents({})}</b>")

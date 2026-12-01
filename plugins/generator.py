@@ -7,7 +7,7 @@ from pyrogram.enums import ChatMemberStatus
 from pyrogram.types import KeyboardButton, ReplyKeyboardMarkup, ReplyKeyboardRemove
 
 from database import links
-from helpers import (ADMIN, db_channel, edit_ui, fmt_duration, fwd_info, kb, make_link,
+from helpers import (ADMIN, db_channel, edit_ui, encode_payload, fmt_duration, fwd_info, kb, make_link,
                      parse_duration, parse_post_link)
 from plugins.router import action, clear_state, set_state
 
@@ -22,18 +22,22 @@ async def _need_db(m):
     return False
 
 
-def _link_view(code, special=False):
-    url = make_link(code)
+def _link_view(payload, code=None):
+    url = make_link(payload)
     rows = [[("🔗 Open Link", url), ("♻️ Share URL", "https://t.me/share/url?url=" + urllib.parse.quote(url))]]
-    if special:
+    if code:
         rows.append([("⚙️ Link Settings", f"sp:o:{code}")])
     return f"🔗 <b>Here is your link:</b>\n\n<code>{url}</code>", kb(rows)
 
 
-async def _finish(msg, uid, kind, **data):
-    code = secrets.token_urlsafe(7)
-    await links.insert_one({"_id": code, "type": kind, "owner": uid, "t": time.time(), **data})
-    text, markup = _link_view(code, kind == "special")
+async def _finish(msg, uid, kind, payload=None, **data):
+    """single / batch links carry everything inside the (signed) payload, lists are saved in the database."""
+    code = None
+    if payload is None:
+        code = secrets.token_urlsafe(24)
+        await links.insert_one({"_id": code, "type": kind, "owner": uid, "t": time.time(), **data})
+        payload = encode_payload("l", code)
+    text, markup = _link_view(payload, code if kind == "special" else None)
     await msg.edit_text(text, reply_markup=markup)
 
 
@@ -53,7 +57,7 @@ async def a_link(client, m, st):
         c = await m.copy(db_channel())
     except Exception as e:
         return await wait.edit_text(f"❌ Could not save to the database channel.\n<code>{e}</code>")
-    await _finish(wait, m.from_user.id, "single", channel=db_channel(), ids=[c.id])
+    await _finish(wait, m.from_user.id, "single", payload=encode_payload("s", abs(db_channel()), c.id))
 
 
 # ---------------------------------------------------------------- /batch (first + last message of a channel)
@@ -98,7 +102,7 @@ async def a_batch(client, m, st):
     clear_state(uid)
     a, b = sorted((st["first"], mid))
     wait = await m.reply("🔄 Processing...")
-    await _finish(wait, uid, "batch", channel=ch, from_id=a, to_id=b)
+    await _finish(wait, uid, "batch", payload=encode_payload("b", abs(ch), a, b))
 
 
 # ---------------------------------------------------------------- custom / multiple batch + special link
@@ -142,7 +146,7 @@ def _sp_panel(doc):
     v = "Skip" if doc.get("verify") == "off" else "Default"
     p = {None: "Default", True: "ON", False: "OFF"}[doc.get("protect")]
     a = "Default" if doc.get("autodel") is None else ("OFF" if doc["autodel"] == 0 else fmt_duration(doc["autodel"]))
-    text = (f"⚙️ <b>Special Link Settings</b>\n\n<code>{make_link(code)}</code>\n\n"
+    text = (f"⚙️ <b>Special Link Settings</b>\n\n<code>{make_link(encode_payload('l', code))}</code>\n\n"
             "These settings work only for this link. “Default” follows the main settings.")
     rows = [[(f"🔐 Verification: {v}", f"sp:v:{code}")], [(f"🔒 Protect Content: {p}", f"sp:p:{code}")],
             [(f"♻️ Auto Delete: {a}", f"sp:a:{code}")], [("🗑 Delete Link", f"sp:x:{code}")],
@@ -157,7 +161,7 @@ async def sp_cb(client, q):
     if not doc:
         return await q.answer("Link not found.", show_alert=True)
     if op == "b":
-        text, markup = _link_view(code, True)
+        text, markup = _link_view(encode_payload("l", code), code)
         await q.answer()
         return await edit_ui(q.message, text, markup)
     if op == "x":

@@ -13,10 +13,27 @@ from helpers import BOT, buttons_markup, fmt_duration, kb, send_ui
 CANCEL = set()
 
 
+async def resolve_payload(payload):
+    if payload.startswith("l_"):  # old short links
+        return await links.find_one({"_id": payload[2:]})
+    dec = helpers.decode_payload(payload)
+    if not dec:
+        return None
+    kind, p = dec
+    try:
+        if kind == "l":
+            return await links.find_one({"_id": p[0]})
+        if kind == "s":
+            return {"channel": -int(p[0]), "ids": [int(p[1])]}
+        if kind == "b":
+            return {"channel": -int(p[0]), "from_id": int(p[1]), "to_id": int(p[2])}
+    except (ValueError, IndexError):
+        pass
+    return None
+
+
 async def process_payload(client, uid, chat_id, payload, bypass=False):
-    if not payload.startswith("l_"):
-        return
-    link = await links.find_one({"_id": payload[2:]})
+    link = await resolve_payload(payload)
     if not link:
         return await client.send_message(chat_id, "❌ This link is invalid or has been removed.")
     missing = await fsub.not_joined(client, uid)

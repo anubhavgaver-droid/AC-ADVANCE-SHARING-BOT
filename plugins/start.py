@@ -56,7 +56,7 @@ async def start(client, m):
             return await m.reply("❌ Verification failed. Open the verify link and complete all the steps on the page.")
         from plugins.verify import complete
         return await complete(client, tok)
-    if arg.startswith("l_"):
+    if arg and not arg.startswith("ref_"):
         return await process_payload(client, user.id, m.chat.id, arg)
     await send_ui(client, m.chat.id, _welcome(user), kb(_home_rows(user.id)))
 
