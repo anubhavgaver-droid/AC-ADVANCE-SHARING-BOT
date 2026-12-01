@@ -1,0 +1,129 @@
+import asyncio
+import time
+
+from pyrogram import Client, filters
+from pyrogram.errors import FloodWait
+
+import plugins.fsub as fsub
+import plugins.verify as verify
+from database import S, deletes, links, tokens, users
+from helpers import BOT, buttons_markup, fmt_duration, kb, send_ui
+
+CANCEL = set()
+
+
+async def process_payload(client, uid, chat_id, payload, bypass=False):
+    if not payload.startswith("l_"):
+        return
+    link = await links.find_one({"_id": payload[2:]})
+    if not link:
+        return await client.send_message(chat_id, "❌ This link is invalid or has been removed.")
+    missing = await fsub.not_joined(client, uid)
+    if missing:
+        rows = [[(f"📢 Join {c['title']}", c["link"])] for c in missing if c.get("link")]
+        rows.append([("🔄 Try Again", f"https://t.me/{BOT['username']}?start={payload}")])
+        return await send_ui(client, chat_id, S["fsub_msg"], kb(rows))
+    if not bypass:
+        g = await verify.gate(uid, link)
+        if g:
+            return await verify.send_prompt(client, chat_id, uid, g, payload)
+    await deliver(client, uid, chat_id, link, payload)
+
+
+async def _fetch(client, link):
+    ids = link.get("ids") or list(range(link["from_id"], link["to_id"] + 1))
+    out = []
+    for i in range(0, len(ids), 100):
+        got = await client.get_messages(link["channel"], ids[i:i + 100])
+        got = got if isinstance(got, list) else [got]
+        out += [g for g in got if g and not g.empty and not g.service]
+    return out
+
+
+async def deliver(client, uid, chat_id, link, payload):
+    prog = await client.send_message(chat_id, "⏳ Please wait...", reply_markup=kb([[("❌ Cancel", "cx")]]))
+    key = (chat_id, prog.id)
+    try:
+        msgs = await _fetch(client, link)
+    except Exception:
+        return await prog.edit_text("❌ Could not fetch the files. Please try again later.")
+    total = len(msgs)
+    protect = S["protect"] if link.get("protect") is None else link["protect"]
+    markup, tmpl, sent = buttons_markup(), S["caption"], []
+    for i, m in enumerate(msgs, 1):
+        if key in CANCEL:
+            break
+        cap = None
+        if tmpl and m.media:
+            cap = tmpl.replace("{caption}", m.caption.html if m.caption else "")
+        for _ in range(2):
+            try:
+                c = await m.copy(chat_id, caption=cap, reply_markup=markup, protect_content=protect)
+                sent.append(c.id)
+                break
+            except FloodWait as e:
+                await asyncio.sleep(e.value + 1)
+            except Exception:
+                break
+        if i % 3 == 0 and i < total:
+            try:
+                await prog.edit_text(f"⏳ Please wait... {i}/{total}", reply_markup=kb([[("❌ Cancel", "cx")]]))
+            except Exception:
+                pass
+        await asyncio.sleep(0.3)
+    CANCEL.discard(key)
+    try:
+        await prog.delete()
+    except Exception:
+        pass
+    await users.update_one({"_id": uid}, {"$inc": {"open_count": 1, "fu_used": len(sent)}})
+
+    # auto delete keeps running even if the user cancelled half way
+    secs = link.get("autodel")
+    if secs is None:
+        secs = S["autodel_time"] if S["autodel_on"] else 0
+    if sent and secs:
+        note = await client.send_message(chat_id, S["autodel_msg"].replace("{time}", fmt_duration(secs)))
+        await deletes.insert_one({"chat": chat_id, "ids": sent, "note": note.id,
+                                  "at": time.time() + secs, "payload": payload})
+
+
+async def autodelete_loop(client):
+    while True:
+        try:
+            async for d in deletes.find({"at": {"$lte": time.time()}}).limit(50):
+                for i in range(0, len(d["ids"]), 100):
+                    try:
+                        await client.delete_messages(d["chat"], d["ids"][i:i + 100])
+                    except Exception:
+                        pass
+                try:
+                    markup = None
+                    if S["getagain"]:
+                        markup = kb([[("🔁 Get File Again", f"https://t.me/{BOT['username']}?start={d['payload']}")]])
+                    await client.edit_message_text(d["chat"], d["note"], "🗑 Your files were deleted.", reply_markup=markup)
+                except Exception:
+                    pass
+                await deletes.delete_one({"_id": d["_id"]})
+        except Exception as e:
+            print("autodelete error:", e)
+        await asyncio.sleep(10)
+
+
+@Client.on_callback_query(filters.regex(r"^cx$"))
+async def _cancel(client, q):
+    CANCEL.add((q.message.chat.id, q.message.id))
+    await q.answer("Cancelled")
+
+
+@Client.on_callback_query(filters.regex(r"^gf:"))
+async def _get_file(client, q):
+    tok = await tokens.find_one({"_id": q.data[3:]})
+    if not tok or tok["uid"] != q.from_user.id:
+        return await q.answer("This button has expired.", show_alert=True)
+    await q.answer()
+    try:
+        await q.message.edit_reply_markup(None)  # one ad / verification = one use
+    except Exception:
+        pass
+    await process_payload(client, q.from_user.id, q.message.chat.id, tok["payload"], bypass=True)
