@@ -186,40 +186,36 @@ async def send_ui(client, chat_id, text, markup=None, key=None):
     """Sends a user screen with its own thumbnail (or the default one, if any)."""
     thumb = thumb_for(key)
     if thumb:
-        try:
+        for spoiler in ([True, False] if S["thumb_blur"] else [False]):  # blur first, plain photo as a fallback
             try:
-                return await client.send_photo(chat_id, thumb, caption=text, reply_markup=markup,
-                                               has_spoiler=bool(S["thumb_blur"]))
-            except TypeError:  # library without spoiler support: send normally
-                return await client.send_photo(chat_id, thumb, caption=text, reply_markup=markup)
-        except Exception:
-            pass
+                extra = {"has_spoiler": True} if spoiler else {}
+                return await client.send_photo(chat_id, thumb, caption=text, reply_markup=markup, **extra)
+            except Exception as e:
+                print("photo send failed:", e.__class__.__name__, e)
     return await client.send_message(chat_id, text, reply_markup=markup)
 
 
 async def show(client, msg, key, text, markup=None):
-    """Shows a screen by EDITING the current message (photo <-> photo / text <-> text); resends only if the type changes."""
+    """Shows a screen. Photo -> photo is EDITED in place when blur is OFF.
+    With blur ON the new screen is sent as a fresh photo (Telegram only applies the blur when sending), then the old one is removed."""
     thumb, has_photo = thumb_for(key), bool(msg.photo)
     try:
-        if thumb and has_photo:
-            try:
-                media = InputMediaPhoto(thumb, caption=text, has_spoiler=bool(S["thumb_blur"]))
-            except TypeError:
-                media = InputMediaPhoto(thumb, caption=text)
-            await msg.edit_media(media, reply_markup=markup)
+        if thumb and has_photo and not S["thumb_blur"]:
+            await msg.edit_media(InputMediaPhoto(thumb, caption=text), reply_markup=markup)
             return
         if not thumb and not has_photo:
             await msg.edit_text(text, reply_markup=markup)
             return
     except MessageNotModified:
         return
-    except Exception:
-        pass
-    try:
-        await msg.delete()
-    except Exception:
-        pass
-    await send_ui(client, msg.chat.id, text, markup, key)
+    except Exception as e:
+        print("edit failed, resending:", e.__class__.__name__, e)
+    new = await send_ui(client, msg.chat.id, text, markup, key)
+    if new:  # delete the old screen only after the new one is visible, so nothing flickers away
+        try:
+            await msg.delete()
+        except Exception:
+            pass
 
 
 async def edit_ui(msg, text, markup=None):
