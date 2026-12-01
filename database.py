@@ -1,0 +1,110 @@
+import copy
+import time
+
+from motor.motor_asyncio import AsyncIOMotorClient
+
+import config
+
+_cli = AsyncIOMotorClient(config.MONGO_URI)
+db = _cli[config.DB_NAME]
+users, links, tokens, deletes = db.users, db.links, db.tokens, db.deletes
+codes, joinreqs, stats, cfg = db.codes, db.joinreqs, db.stats, db.settings
+
+DEFAULTS = {
+    # verification
+    "provider": "off",  # off | shortener | monetag  (only one at a time)
+    "steps": 3,  # 1, 2 or 3  (1/1, 1/2, 1/3)
+    "vsteps": {
+        str(i): {"on": True, "api_url": "", "api_key": "", "tutorial": "", "time": 3600}
+        for i in (1, 2, 3)
+    },
+    "free_dur": 86400,  # free time after the LAST step (-1 = till midnight IST)
+    "verify_log": 0,
+    "monetag": {"zone": "", "mode": "by_time", "some_n": 3, "tutorial": ""},
+    # premium
+    "premium_on": True,
+    "premium_msg": "💎 Premium gives you ad-free access, faster downloads and no verification.",
+    "plans": [{"days": 7, "price": 15}, {"days": 30, "price": 45}, {"days": 60, "price": 100}],
+    "upi_id": "",
+    "upi_name": "",
+    "free_limit": {"count": 0, "period": 0},
+    "refer_on": False,
+    "refer_days": 1,
+    # force subscribe
+    "fsub_on": False,
+    "fsub_channels": [],
+    "fsub_msg": "📢 <b>Join our channel(s) first</b>\n\nJoin the channel(s) below, then tap Try Again.",
+    # message look
+    "caption": "",
+    "thumb": "",
+    "buttons": [],
+    "autodel_on": False,
+    "autodel_time": 1800,
+    "autodel_msg": "⚠️ <b>Your files will be deleted in {time}</b> to avoid copyright issues. Save them elsewhere before that.",
+    "getagain": True,
+    "perm_on": False,
+    "perm_base": "",
+    "perm_param": "url",
+    "protect": False,
+    "db_channel": 0,
+    "log_channel": 0,
+    "restart": None,
+}
+
+
+def _merge(base, over):
+    for k, v in over.items():
+        if isinstance(v, dict) and isinstance(base.get(k), dict):
+            _merge(base[k], v)
+        else:
+            base[k] = v
+    return base
+
+
+class _Settings:
+    d: dict = {}
+
+    async def load(self):
+        doc = await cfg.find_one({"_id": "main"}) or {}
+        doc.pop("_id", None)
+        self.d = _merge(copy.deepcopy(DEFAULTS), doc)
+
+    async def save(self):
+        await cfg.replace_one({"_id": "main"}, {"_id": "main", **self.d}, upsert=True)
+
+    def __getitem__(self, k):
+        return self.d[k]
+
+    def __setitem__(self, k, v):
+        self.d[k] = v
+
+
+S = _Settings()
+
+
+async def get_user(uid):
+    return await users.find_one({"_id": uid})
+
+
+async def ensure_user(u):
+    doc = await users.find_one({"_id": u.id})
+    if doc:
+        return doc, False
+    doc = {"_id": u.id, "name": u.first_name or "", "joined": time.time(), "premium_until": 0}
+    try:
+        await users.insert_one(doc)
+    except Exception:
+        return doc, False
+    return doc, True
+
+
+async def is_premium(uid):
+    u = await users.find_one({"_id": uid})
+    return bool(u and u.get("premium_until", 0) > time.time())
+
+
+async def add_premium(uid, secs):
+    u = await users.find_one({"_id": uid}) or {}
+    until = max(time.time(), u.get("premium_until", 0)) + secs
+    await users.update_one({"_id": uid}, {"$set": {"premium_until": until}}, upsert=True)
+    return until

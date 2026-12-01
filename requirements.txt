@@ -1,0 +1,6 @@
+pyrofork
+tgcrypto
+motor
+aiohttp
+qrcode[pil]
+python-dotenv
