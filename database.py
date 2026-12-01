@@ -38,6 +38,7 @@ DEFAULTS = {
     # message look
     "caption": "",
     "thumb": "",  # default photo for every screen that has no own photo
+    "thumb_blur": False,  # one switch: blur (Telegram spoiler) on every thumbnail
     "thumbs": {},  # own photo per screen: start, help, about, features, verify, monetag, done, fsub, premium, autodel
     "buttons": [],
     "autodel_on": False,

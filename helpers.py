@@ -187,7 +187,11 @@ async def send_ui(client, chat_id, text, markup=None, key=None):
     thumb = thumb_for(key)
     if thumb:
         try:
-            return await client.send_photo(chat_id, thumb, caption=text, reply_markup=markup)
+            try:
+                return await client.send_photo(chat_id, thumb, caption=text, reply_markup=markup,
+                                               has_spoiler=bool(S["thumb_blur"]))
+            except TypeError:  # library without spoiler support: send normally
+                return await client.send_photo(chat_id, thumb, caption=text, reply_markup=markup)
         except Exception:
             pass
     return await client.send_message(chat_id, text, reply_markup=markup)
@@ -198,7 +202,11 @@ async def show(client, msg, key, text, markup=None):
     thumb, has_photo = thumb_for(key), bool(msg.photo)
     try:
         if thumb and has_photo:
-            await msg.edit_media(InputMediaPhoto(thumb, caption=text), reply_markup=markup)
+            try:
+                media = InputMediaPhoto(thumb, caption=text, has_spoiler=bool(S["thumb_blur"]))
+            except TypeError:
+                media = InputMediaPhoto(thumb, caption=text)
+            await msg.edit_media(media, reply_markup=markup)
             return
         if not thumb and not has_photo:
             await msg.edit_text(text, reply_markup=markup)
