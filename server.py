@@ -5,7 +5,10 @@ import time
 from aiohttp import web
 
 import config
-from database import S, tokens
+import html
+
+import helpers
+from database import S, links, tokens
 from helpers import check_init_data
 from plugins import verify
 
@@ -33,6 +36,25 @@ async def _auth(req):
 @routes.get("/")
 async def home(_):
     return web.Response(text="Bot is running.")
+
+
+GO_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="1;url=__URL__"><title>Opening Telegram</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px system-ui,sans-serif;background:#14161a;color:#eef0f3;text-align:center}
+a{display:inline-block;margin-top:20px;padding:14px 28px;border-radius:14px;background:#2f7cf6;color:#fff;text-decoration:none;font-weight:600}
+p{color:#9aa1ab;margin:6px 0 0}</style></head><body><main><h1>Opening Telegram…</h1>
+<p>If nothing happens, tap the button.</p><a href="__URL__">Open in Telegram</a></main>
+<script>setTimeout(function(){location.replace("__URL__")},600)</script></body></html>"""
+
+
+@routes.get("/go/{code}")
+async def go_link(req):
+    code = req.match_info["code"]
+    if not await links.find_one({"_id": code}):
+        return web.Response(text="This link is invalid or has been removed.", status=404)
+    url = html.escape(f"https://t.me/{helpers.BOT['username']}?start=l_{code}", quote=True)
+    return web.Response(text=GO_PAGE.replace("__URL__", url), content_type="text/html")
 
 
 @routes.get("/ad")

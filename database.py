@@ -7,8 +7,9 @@ import config
 
 _cli = AsyncIOMotorClient(config.MONGO_URI)
 db = _cli[config.DB_NAME]
-users, links, tokens, deletes = db.users, db.links, db.tokens, db.deletes
-codes, joinreqs, stats, cfg = db.codes, db.joinreqs, db.stats, db.settings
+# own collection names, so data of any older bot in the same MongoDB never collides
+users, links, tokens, deletes = db.fs_users, db.fs_links, db.fs_tokens, db.fs_deletes
+codes, joinreqs, stats, cfg = db.fs_codes, db.fs_joinreqs, db.fs_stats, db.fs_settings
 
 DEFAULTS = {
     # verification
@@ -52,11 +53,23 @@ DEFAULTS = {
 }
 
 
+def _same_type(a, b):
+    if a is None or b is None:
+        return True
+    if isinstance(a, bool) or isinstance(b, bool):
+        return isinstance(a, bool) and isinstance(b, bool)
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return True
+    return type(a) is type(b)
+
+
 def _merge(base, over):
     for k, v in over.items():
-        if isinstance(v, dict) and isinstance(base.get(k), dict):
+        if k not in base:
+            base[k] = v
+        elif isinstance(v, dict) and isinstance(base[k], dict):
             _merge(base[k], v)
-        else:
+        elif _same_type(base[k], v):  # a value of the wrong type is ignored, the default stays
             base[k] = v
     return base
 

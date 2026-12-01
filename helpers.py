@@ -120,10 +120,13 @@ def parse_post_link(text):
 
 def make_link(code):
     tg = f"https://t.me/{BOT['username']}?start=l_{code}"
-    if S["perm_on"] and S["perm_base"]:
+    if S["perm_on"]:
         base = S["perm_base"]
-        sep = "&" if "?" in base else "?"
-        return f"{base}{sep}{S['perm_param'] or 'url'}={urllib.parse.quote(tg, safe='')}"
+        if base:  # your own redirector page
+            sep = "&" if "?" in base else "?"
+            return f"{base}{sep}{S['perm_param'] or 'url'}={urllib.parse.quote(tg, safe='')}"
+        if config.BASE_URL:  # built-in: always points to the current bot
+            return f"{config.BASE_URL}/go/{code}"
     return tg
 
 
