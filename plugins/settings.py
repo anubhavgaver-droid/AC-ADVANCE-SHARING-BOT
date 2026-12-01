@@ -213,11 +213,30 @@ def sc_cap():
     return text, kb([[("Set Caption", "s:capa")], [("Delete Caption", "s:capd")], [back()]])
 
 
+THUMBS = [("default", "🖼 All other screens"), ("start", "🏠 Start / Home"), ("help", "🆘 Help"), ("about", "ℹ️ About"),
+          ("features", "✨ Features"), ("verify", "⏰ Token Verification"), ("monetag", "🎯 Monetag Ads"),
+          ("done", "✅ Verification Complete"), ("fsub", "📢 Force Subscribe"), ("premium", "💎 Premium Plans"),
+          ("autodel", "♻️ Auto Delete Notice")]
+
+
+def _has_thumb(key):
+    return bool(S["thumb"] if key == "default" else S["thumbs"].get(key))
+
+
 @screen("th")
 def sc_th():
-    text = ("🖼 <b>Thumbnail</b>\n\n<blockquote>A picture shown on top of the bot's screens for users (verification, premium, "
-            "join messages).</blockquote>\n\n" + ("Thumbnail is set ✅" if S["thumb"] else "No thumbnail set."))
-    return text, kb([[("Set Thumbnail", "s:tha")], [("Delete Thumbnail", "s:thd")], [back()]])
+    text = ("🖼 <b>Thumbnail</b>\n\n<blockquote>Pick a screen and add or delete its own photo. A screen without its own photo "
+            "uses “All other screens”. Photos show on the start page, verification, ads, force subscribe, premium, auto delete "
+            "and more.</blockquote>")
+    rows = [[(f"{label} {ok(_has_thumb(k))}", f"s:thk:{k}")] for k, label in THUMBS]
+    return text, kb(rows + [[back()]])
+
+
+@screen("th_key")
+def sc_th_key(key):
+    label = dict(THUMBS)[key]
+    text = f"🖼 <b>{label}</b>\n\nPhoto: {'set ✅' if _has_thumb(key) else 'not set ❌'}"
+    return text, kb([[("Set Thumbnail", f"s:ths:{key}")], [("Delete Thumbnail", f"s:thd:{key}")], [back("th")]])
 
 
 @screen("bt")
@@ -282,7 +301,7 @@ async def ask(q, act, prompt, **ctx):
 
 
 NAV = {"main": "main", "mt": "mt", "mta": "mt_acc", "mtm": "mt_mode", "pp": "pp", "ppp": "pp_plans", "ppu": "pp_upi",
-       "fl": "fl", "rf": "rf", "tv": "tv", "tvd": "tv_dur", "fs": "fs", "cap": "cap", "th": "th", "bt": "bt", "ad": "ad",
+       "fl": "fl", "rf": "rf", "tv": "tv", "tvd": "tv_dur", "fs": "fs", "cap": "cap", "th": "th", "thk": "th_key", "bt": "bt", "ad": "ad",
        "pl": "pl", "db": "db", "lg": "lg", "vs": "vs", "vsi": "vs_time", "fsc": "fs_ch"}
 TOGGLES = {"ppo": ("premium_on", "pp"), "fst": ("fsub_on", "fs"), "ado": ("autodel_on", "ad"), "adg": ("getagain", "ad"),
            "plt": ("perm_on", "pl"), "prot": ("protect", "main"), "rft": ("refer_on", "rf")}
@@ -299,7 +318,6 @@ ASKS = {  # name: (action, prompt)
     "fsa": ("fs_add", "Forward a message from your force subscribe channel with forward tag and make me admin in that channel with full rights."),
     "fsg": ("fs_msg", "Send the new force subscribe message (HTML allowed)."),
     "capa": ("cap_set", "Send the caption. Use <code>{caption}</code> to keep the original caption."),
-    "tha": ("th_set", "Send a photo to use as thumbnail."),
     "bta": ("bt_add", "Send buttons like this:\n<code>Text - https://link.com</code>\nTwo in one row:\n<code>Text 1 - https://a.com && Text 2 - https://b.com</code>\nOne row per line."),
     "adt": ("ad_time", "Send the delete time (example: <code>30m</code>, <code>1h</code>)."),
     "adm": ("ad_msg", "Send the auto delete message. Use <code>{time}</code> for the delete time (HTML allowed)."),
@@ -417,10 +435,15 @@ async def panel(client, q):
         S["caption"] = ""
         await S.save()
         await go(q, "cap")
+    elif name == "ths":
+        await ask(q, "th_set", "Send a photo to use for this screen.", key=a[0])
     elif name == "thd":
-        S["thumb"] = ""
+        if a[0] == "default":
+            S["thumb"] = ""
+        else:
+            S["thumbs"].pop(a[0], None)
         await S.save()
-        await go(q, "th")
+        await go(q, "th_key", a[0])
     elif name == "btd":
         S["buttons"] = []
         await S.save()
@@ -671,9 +694,12 @@ async def a_cap_set(client, m, st):
 async def a_th_set(client, m, st):
     if not m.photo:
         return await m.reply("❌ Send a photo.")
-    S["thumb"] = m.photo.file_id
+    if st["key"] == "default":
+        S["thumb"] = m.photo.file_id
+    else:
+        S["thumbs"][st["key"]] = m.photo.file_id
     await S.save()
-    await done(client, m, st, "th")
+    await done(client, m, st, "th_key", st["key"])
 
 
 @action("bt_add")

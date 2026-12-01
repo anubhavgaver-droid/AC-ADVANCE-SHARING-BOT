@@ -4,14 +4,14 @@ from pyrogram import Client, filters
 
 import config
 from database import S, add_premium, ensure_user, get_user, is_premium, tokens
-from helpers import ADMIN, BOT, START, kb, log, mention, send_ui, fmt_duration
+from helpers import ADMIN, BOT, START, fmt_duration, kb, log, mention, send_ui, show
 from plugins.delivery import process_payload
 from datetime import datetime
 from helpers import IST
 
 
 def _home_rows(uid):
-    rows = [[("🆘 Help", "help"), ("ℹ️ About", "about")]]
+    rows = [[("🆘 Help", "help"), ("ℹ️ About", "about")], [("✨ Features", "features")]]
     if S["refer_on"]:
         rows.append([("👥 Refer and Earn Premium", "refer")])
     if uid in config.ADMINS:
@@ -58,7 +58,7 @@ async def start(client, m):
         return await complete(client, tok)
     if arg and not arg.startswith("ref_"):
         return await process_payload(client, user.id, m.chat.id, arg)
-    await send_ui(client, m.chat.id, _welcome(user), kb(_home_rows(user.id)))
+    await send_ui(client, m.chat.id, _welcome(user), kb(_home_rows(user.id)), "start")
 
 
 @Client.on_message(filters.command("ping") & filters.private)
@@ -86,25 +86,63 @@ async def _myplan(client, m):
     await m.reply("You don't have an active premium plan.", reply_markup=kb(rows) if rows else None)
 
 
-@Client.on_callback_query(filters.regex(r"^help$"))
-async def _help(client, q):
-    text = ("<b>Commands</b>\n\n/start - check I am alive\n/id - get your Telegram ID\n"
-            "/myplan - your premium plan details\n/redeem - redeem a premium code\n/ping - check bot speed\n")
-    if q.from_user.id in config.ADMINS:
-        text += ("\n<b>Admin</b>\n/link - store a single message or file\n"
-                 "/batch - store multiple messages from a channel\n"
-                 "/custom_batch - store random messages one by one\n"
-                 "/multiple_batch - store multiple random messages at once\n"
-                 "/special_link - link with its own settings\n"
-                 "/createcode - create premium redeem codes\n/settings - bot settings")
-    await q.answer()
-    await q.message.reply(text)
+def _help_text(uid):
+    text = ("🆘 <b>Help</b>\n\n/start - check I am alive\n/id - get your Telegram ID\n/myplan - your premium plan details\n"
+            "/redeem - redeem a premium code\n/ping - check bot speed\n")
+    if uid in config.ADMINS:
+        text += ("\n<b>Admin</b>\n/link - store a single message or file\n/batch - store messages from a channel (first and last)\n"
+                 "/custom_batch - store random messages one by one\n/multiple_batch - store multiple random messages at once\n"
+                 "/special_link - link with its own settings\n/createcode - create premium redeem codes\n"
+                 "/settings - bot settings\n/dbinfo - database status")
+    return text
 
 
-@Client.on_callback_query(filters.regex(r"^about$"))
-async def _about(client, q):
+FEATURES = (
+    "✨ <b>Features</b>\n\n<b>How links are stored</b>\n"
+    "• /link and /batch: the link itself holds the channel and message IDs as signed base64. Nothing is saved in the database.\n"
+    "• /custom_batch, /multiple_batch, /special_link: the file list is saved in MongoDB and the link holds a long random code.\n"
+    "• Files stay in your Database Channel and the bot copies them to users.\n\n"
+    "<b>Access</b>\n• Token verification by shortener or Monetag ads, 1/1, 1/2 or 1/3 steps, free time after the last step, "
+    "progress resets at midnight (IST).\n• Premium plans with UPI QR and screenshot approval, redeem codes, refer and earn, free usage limit.\n"
+    "• Force subscribe: direct join or join request, many channels.\n\n"
+    "<b>Delivery</b>\n• Auto delete with Get File Again, protect content, custom caption and buttons, cancel while sending.\n"
+    "• Permanent links through your redirector.\n• Thumbnail for every screen, log channel, admin settings panel.")
+
+
+async def _about_text():
+    import importlib.metadata as md
+    import platform
+
+    import database
+    try:
+        fw = f"Pyrofork {md.version('pyrofork')}"
+    except Exception:
+        import pyrogram
+        fw = f"Pyrogram {pyrogram.__version__}"
+    try:
+        mongo = f"MongoDB {(await database.db.command('buildInfo')).get('version', '')}".strip()
+    except Exception:
+        mongo = "MongoDB"
+    try:
+        driver = f" (Motor {md.version('motor')})"
+    except Exception:
+        driver = ""
+    return (f"ℹ️ <b>About</b>\n\nBot: @{BOT['username']}\nVersion: <b>{config.VERSION}</b>\n"
+            f"Database: <b>{mongo}</b>{driver}\nPython: <b>{platform.python_version()}</b>\n"
+            f"Framework: <b>{fw}</b>\nUptime: <b>{fmt_duration(time.time() - START)}</b>")
+
+
+@Client.on_callback_query(filters.regex(r"^(home|help|about|features)$"))
+async def _nav(client, q):
+    key, uid = q.data, q.from_user.id
+    if key == "home":
+        text, markup = _welcome(q.from_user), kb(_home_rows(uid))
+        key = "start"
+    else:
+        text = {"help": _help_text(uid), "features": FEATURES}.get(key) or await _about_text()
+        markup = kb([[("« Back", "home")]])
     await q.answer()
-    await q.message.reply(f"🤖 <b>@{BOT['username']}</b>\nA permanent file store bot with shareable links.")
+    await show(client, q.message, key, text, markup)
 
 
 @Client.on_callback_query(filters.regex(r"^refer$"))

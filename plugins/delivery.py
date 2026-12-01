@@ -40,7 +40,7 @@ async def process_payload(client, uid, chat_id, payload, bypass=False):
     if missing:
         rows = [[(f"📢 Join {c['title']}", c["link"])] for c in missing if c.get("link")]
         rows.append([("🔄 Try Again", f"https://t.me/{BOT['username']}?start={payload}")])
-        return await send_ui(client, chat_id, S["fsub_msg"], kb(rows))
+        return await send_ui(client, chat_id, S["fsub_msg"], kb(rows), "fsub")
     try:
         if not bypass:
             g = await verify.gate(uid, link)
@@ -107,7 +107,7 @@ async def deliver(client, uid, chat_id, link, payload):
     if secs is None:
         secs = S["autodel_time"] if S["autodel_on"] else 0
     if sent and secs:
-        note = await client.send_message(chat_id, S["autodel_msg"].replace("{time}", fmt_duration(secs)))
+        note = await send_ui(client, chat_id, S["autodel_msg"].replace("{time}", fmt_duration(secs)), None, "autodel")
         await deletes.insert_one({"chat": chat_id, "ids": sent, "note": note.id,
                                   "at": time.time() + secs, "payload": payload})
 
@@ -125,7 +125,10 @@ async def autodelete_loop(client):
                     markup = None
                     if S["getagain"]:
                         markup = kb([[("🔁 Get File Again", f"https://t.me/{BOT['username']}?start={d['payload']}")]])
-                    await client.edit_message_text(d["chat"], d["note"], "🗑 Your files were deleted.", reply_markup=markup)
+                    try:
+                        await client.edit_message_text(d["chat"], d["note"], "🗑 Your files were deleted.", reply_markup=markup)
+                    except Exception:  # the notice has a photo: edit its caption instead
+                        await client.edit_message_caption(d["chat"], d["note"], "🗑 Your files were deleted.", reply_markup=markup)
                 except Exception:
                     pass
                 await deletes.delete_one({"_id": d["_id"]})

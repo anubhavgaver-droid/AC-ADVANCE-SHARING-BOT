@@ -108,7 +108,7 @@ async def send_prompt(client, chat_id, uid, g, payload):
     if S["premium_on"] and S["plans"]:
         text += ("\n\nIf you want direct files without any verifications then buy bot subscription ☺️\n\n"
                  "💵 Click on Buy Premium button to buy subscription")
-    await send_ui(client, chat_id, text, kb(rows))
+    await send_ui(client, chat_id, text, kb(rows), "monetag" if prov == "monetag" else "verify")
 
 
 async def complete(client, tok):
@@ -132,7 +132,7 @@ async def complete(client, tok):
     d = ist_date()
     for k in (f"{d}:{tok['kind']}:{tok['idx']}", f"{d}:{tok['kind']}:all"):
         await stats.update_one({"_id": k}, {"$inc": {"n": 1}}, upsert=True)
-    await send_ui(client, uid, msg, kb([[("📥 Get File", f"gf:{tok['_id']}")]]))
+    await send_ui(client, uid, msg, kb([[("📥 Get File", f"gf:{tok['_id']}")]]), "done")
     u = await get_user(uid) or {}
     await log(client, f"✅ Verification {tok['pos']}/{tok['total']} ({tok['kind']}) by "
                       f"{mention(uid, u.get('name'))} <code>{uid}</code>", key="verify_log")

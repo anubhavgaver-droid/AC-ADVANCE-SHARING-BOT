@@ -35,7 +35,7 @@ async def buy(client, q):
     rows = [[(f"{days_label(p['days'])} - ₹{p['price']}", f"plan:{i}")] for i, p in enumerate(S["plans"])]
     await q.answer()
     head = (S["premium_msg"] + "\n\n") if S["premium_msg"] else ""
-    await send_ui(client, q.message.chat.id, f"{head}💎 <b>Choose your plan</b>\n\n{lines}", kb(rows))
+    await send_ui(client, q.message.chat.id, f"{head}💎 <b>Choose your plan</b>\n\n{lines}", kb(rows), "premium")
 
 
 @Client.on_callback_query(filters.regex(r"^plan:(\d+)$"))
