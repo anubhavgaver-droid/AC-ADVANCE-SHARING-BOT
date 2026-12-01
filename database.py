@@ -78,9 +78,17 @@ class _Settings:
     d: dict = {}
 
     async def load(self):
-        doc = await cfg.find_one({"_id": "main"}) or {}
+        doc = await cfg.find_one({"_id": "main"})
+        migrated = False
+        if doc is None:  # one-time: settings saved by the previous build (collection "settings")
+            old = await db.settings.find_one({"_id": "main"})
+            if old and "provider" in old:
+                doc, migrated = old, True
+        doc = dict(doc or {})
         doc.pop("_id", None)
         self.d = _merge(copy.deepcopy(DEFAULTS), doc)
+        if migrated:
+            await self.save()
 
     async def save(self):
         await cfg.replace_one({"_id": "main"}, {"_id": "main", **self.d}, upsert=True)
@@ -93,6 +101,19 @@ class _Settings:
 
 
 S = _Settings()
+
+
+async def migrate_links():
+    """One-time: copy links created by the previous build (collection "links")."""
+    n = 0
+    if await links.find_one({}) is None:
+        async for d in db.links.find({"type": {"$exists": True}, "channel": {"$exists": True}}):
+            try:
+                await links.insert_one(d)
+                n += 1
+            except Exception:
+                pass
+    return n
 
 
 async def get_user(uid):

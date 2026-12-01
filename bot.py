@@ -7,7 +7,8 @@ from pyrogram import Client, enums, idle
 import config
 import helpers
 import server
-from database import S
+import database
+from database import S, migrate_links
 from plugins.delivery import autodelete_loop
 
 logging.basicConfig(level=logging.INFO)
@@ -15,6 +16,10 @@ logging.basicConfig(level=logging.INFO)
 
 async def main():
     await S.load()
+    moved = await migrate_links()
+    saved = await database.cfg.find_one({"_id": "main"}) is not None
+    print(f"MongoDB database '{database.db.name}' | settings stored: {saved} | links: "
+          f"{await database.links.count_documents({})} (migrated {moved}) | users: {await database.users.count_documents({})}")
     app = Client(
         "filestore", api_id=config.API_ID, api_hash=config.API_HASH, bot_token=config.BOT_TOKEN,
         plugins=dict(root="plugins"), workers=50, parse_mode=enums.ParseMode.HTML, sleep_threshold=10,

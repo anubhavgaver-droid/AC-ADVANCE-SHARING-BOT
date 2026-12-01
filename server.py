@@ -6,6 +6,7 @@ from aiohttp import web
 
 import config
 import html
+import re
 
 import helpers
 from database import S, links, tokens
@@ -51,10 +52,25 @@ p{color:#9aa1ab;margin:6px 0 0}</style></head><body><main><h1>Opening Telegramâ€
 @routes.get("/go/{code}")
 async def go_link(req):
     code = req.match_info["code"]
-    if not await links.find_one({"_id": code}):
-        return web.Response(text="This link is invalid or has been removed.", status=404)
-    url = html.escape(f"https://t.me/{helpers.BOT['username']}?start=l_{code}", quote=True)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", code):
+        return web.Response(text="This link is invalid.", status=404)
+    url = html.escape(f"https://t.me/{helpers.BOT['username']}?start={code}", quote=True)
     return web.Response(text=GO_PAGE.replace("__URL__", url), content_type="text/html")
+
+
+CORS = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS",
+        "Access-Control-Allow-Headers": "*", "Cache-Control": "no-store"}
+
+
+@routes.get("/bot.json")
+async def bot_json(_):
+    """The permanent redirector asks this for the CURRENT bot username."""
+    return web.json_response({"username": helpers.BOT["username"]}, headers=CORS)
+
+
+@routes.options("/bot.json")
+async def bot_json_options(_):
+    return web.Response(status=204, headers=CORS)
 
 
 @routes.get("/ad")

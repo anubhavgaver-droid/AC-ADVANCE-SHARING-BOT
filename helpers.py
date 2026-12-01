@@ -1,7 +1,9 @@
+import base64
 import hashlib
 import hmac
 import html
 import json
+import os
 import re
 import time
 import urllib.parse
@@ -118,15 +120,55 @@ def parse_post_link(text):
     return (int("-100" + m.group(1)) if m.group(1) else m.group(2)), int(m.group(3))
 
 
-def make_link(code):
-    tg = f"https://t.me/{BOT['username']}?start=l_{code}"
+# ---------------------------------------------------------------- link payloads (long base64, signed)
+def _secret():
+    return (os.environ.get("LINK_SECRET") or config.MONGO_URI or "filestore").encode()
+
+
+def _b64e(s):
+    return base64.urlsafe_b64encode(s.encode()).decode().rstrip("=")
+
+
+def _b64d(s):
+    try:
+        return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4)).decode()
+    except Exception:
+        return None
+
+
+def _sig(data):
+    return hmac.new(_secret(), data.encode(), hashlib.sha256).hexdigest()[:10]
+
+
+def encode_payload(kind, *parts):
+    """s = single message, b = channel range, l = saved list (database code). All base64, s/b are signed."""
+    data = "-".join([kind, *map(str, parts)])
+    return _b64e(data + "." + _sig(data)) if kind in ("s", "b") else _b64e(data)
+
+
+def decode_payload(payload):
+    """Returns (kind, [parts]) or None for an invalid / forged payload."""
+    d = _b64d(payload or "")
+    if not d:
+        return None
+    kind, _, rest = d.partition("-")
+    if kind in ("s", "b"):
+        data, _, sig = d.rpartition(".")
+        if not hmac.compare_digest(_sig(data), sig):
+            return None
+        rest = data.partition("-")[2]
+        return kind, rest.split("-")
+    return (kind, [rest]) if kind == "l" else None
+
+
+def make_link(payload):
+    tg = f"https://t.me/{BOT['username']}?start={payload}"
     if S["perm_on"]:
         base = S["perm_base"]
-        if base:  # your own redirector page
-            sep = "&" if "?" in base else "?"
-            return f"{base}{sep}{S['perm_param'] or 'url'}={urllib.parse.quote(tg, safe='')}"
+        if base:  # your Vercel redirector: https://your-redirector.vercel.app/<payload>
+            return f"{base.rstrip('/')}/{payload}"
         if config.BASE_URL:  # built-in: always points to the current bot
-            return f"{config.BASE_URL}/go/{code}"
+            return f"{config.BASE_URL}/go/{payload}"
     return tg
 
 
