@@ -4,6 +4,7 @@ import time
 from pyrogram import Client, filters
 from pyrogram.errors import FloodWait
 
+import helpers
 import plugins.fsub as fsub
 import plugins.verify as verify
 from database import S, deletes, links, tokens, users
@@ -23,11 +24,17 @@ async def process_payload(client, uid, chat_id, payload, bypass=False):
         rows = [[(f"📢 Join {c['title']}", c["link"])] for c in missing if c.get("link")]
         rows.append([("🔄 Try Again", f"https://t.me/{BOT['username']}?start={payload}")])
         return await send_ui(client, chat_id, S["fsub_msg"], kb(rows))
-    if not bypass:
-        g = await verify.gate(uid, link)
-        if g:
-            return await verify.send_prompt(client, chat_id, uid, g, payload)
-    await deliver(client, uid, chat_id, link, payload)
+    try:
+        if not bypass:
+            g = await verify.gate(uid, link)
+            if g:
+                return await verify.send_prompt(client, chat_id, uid, g, payload)
+        await deliver(client, uid, chat_id, link, payload)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        await helpers.log(client, f"⚠️ Error for user <code>{uid}</code>: <code>{e.__class__.__name__}: {e}</code>")
+        await client.send_message(chat_id, "⚠️ Something went wrong. Please try again in a moment.")
 
 
 async def _fetch(client, link):

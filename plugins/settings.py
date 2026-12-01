@@ -241,11 +241,13 @@ def sc_ad():
 def sc_pl():
     text = ("♾ <b>Permanent Link</b>\n\n<blockquote>Generated links go through your redirector page, so they keep working even "
             "if the bot username changes. Put your redirector URL below.</blockquote>\n\n"
-            f"Status: {ok(S['perm_on'])}\nRedirector: <code>{esc(S['perm_base']) or 'not set'}</code>\n"
+            f"Status: {ok(S['perm_on'])}\n"
+            f"Redirector: <code>{esc(S['perm_base']) or 'built-in (your server /go/...)'}</code>\n"
             f"Query parameter: <code>{esc(S['perm_param'])}</code>\n\n"
-            f"Example: <code>{esc((S['perm_base'] or 'https://example.com/') + '?' + S['perm_param'] + '=https%3A%2F%2Ft.me%2F...')}</code>")
+            "Leave the redirector empty to use the built-in permanent link: it opens a page on your server and sends the "
+            "user to the current bot.")
     return text, kb([[(f"Permanent Link - {ok(S['perm_on'])}", "s:plt")], [("Set Redirector URL", "s:plu")],
-                     [("Set Parameter Name", "s:plp")], [back()]])
+                     [("Set Parameter Name", "s:plp")], [("Use Built-in Link", "s:plc")], [back()]])
 
 
 def _chan_screen(key, title, note):
@@ -405,6 +407,10 @@ async def panel(client, q):
             S["fsub_channels"].pop(int(a[0]))
             await S.save()
         await go(q, "fs")
+    elif name == "plc":
+        S["perm_base"] = ""
+        await S.save()
+        await go(q, "pl")
     elif name == "capd":
         S["caption"] = ""
         await S.save()

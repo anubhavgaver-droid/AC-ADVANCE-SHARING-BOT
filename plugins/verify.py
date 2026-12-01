@@ -72,8 +72,8 @@ async def send_prompt(client, chat_id, uid, g, payload):
         if not S["monetag"]["zone"] or not config.BASE_URL:
             await log(client, "⚠️ Monetag zone ID or BASE_URL is not set, users cannot verify.")
             return await client.send_message(chat_id, "⚠️ Verification is not available right now. Try again later.")
-        rows.append([("🎬 Watch Ads", WebAppInfo(url=f"{config.BASE_URL}/ad?t={token}"))])
-        tut, tut_text = S["monetag"]["tutorial"], "📖 How To Watch Ads"
+        rows.append([("🎬 Watch Ads 🎬", WebAppInfo(url=f"{config.BASE_URL}/ad?t={token}"))])
+        tut, tut_text = S["monetag"]["tutorial"], "🧊 How To Watch Ads 🧊"
     else:
         cfg = S["vsteps"][str(g["idx"])]
         short = await shorten(cfg["api_url"], cfg["api_key"], f"https://t.me/{BOT['username']}?start=verify_{token}")
@@ -93,14 +93,21 @@ async def send_prompt(client, chat_id, uid, g, payload):
     if S["premium_on"] and S["plans"]:
         rows.append([("💸 Buy Premium - No Need To Verify", "buy")])
 
+    if prov == "monetag":
+        text = ("<blockquote>To open this link please click on Watch Ads button, watch a short ad and then press Open Link.\n\n"
+                "If you do not know how to watch ads then click on How To Watch Ads button and watch the video.\n\n"
+                "This is an ads-based access pass for this link.</blockquote>")
+    else:
+        text = ("<blockquote>To open this link please click on Verify button, complete the verification and then press Get File.\n\n"
+                "If you do not know how to verify then click on How To Verify button and watch the video.\n\n"
+                "This is a verification-based access pass for this link.</blockquote>")
+    label = "ADS VERIFICATION" if prov == "monetag" else "TOKEN VERIFICATION"
     if g["mode"] == "step":
         dur = S["free_dur"] if g["pos"] == g["total"] else S["vsteps"][str(g["idx"])]["time"]
-        text = (f"🔐 <b>Verification {g['pos']}/{g['total']}</b>\n\n"
-                f"Complete it to unlock your file.\n⏳ Valid for: <b>{fmt_duration(dur)}</b>")
-    else:
-        text = "🔐 <b>Verification required</b>\n\nWatch a short ad to unlock your file."
+        text += f"\n\n#{label.replace(' ', '_')}:- <b>{g['pos']}/{g['total']}</b>\n⏳ Valid for: <b>{fmt_duration(dur)}</b>"
     if S["premium_on"] and S["plans"]:
-        text += "\n\n💎 Want files without any verification? Buy a premium plan."
+        text += ("\n\nIf you want direct files without any verifications then buy bot subscription ☺️\n\n"
+                 "💵 Click on Buy Premium button to buy subscription")
     await send_ui(client, chat_id, text, kb(rows))
 
 
