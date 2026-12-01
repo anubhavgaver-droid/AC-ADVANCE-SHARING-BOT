@@ -4,7 +4,7 @@ from pyrogram import Client, filters
 
 import config
 from database import S, add_premium, ensure_user, get_user, is_premium, tokens
-from helpers import ADMIN, BOT, kb, log, mention, send_ui, fmt_duration
+from helpers import ADMIN, BOT, START, kb, log, mention, send_ui, fmt_duration
 from plugins.delivery import process_payload
 from datetime import datetime
 from helpers import IST
@@ -61,6 +61,14 @@ async def start(client, m):
     await send_ui(client, m.chat.id, _welcome(user), kb(_home_rows(user.id)))
 
 
+@Client.on_message(filters.command("ping") & filters.private)
+async def _ping(client, m):
+    t = time.time()
+    r = await m.reply("🏓 Pinging...")
+    ms = (time.time() - t) * 1000
+    await r.edit_text(f"🏓 <b>Pong!</b>\n\nPing: <b>{ms:.0f} ms</b>\nUptime: <b>{fmt_duration(time.time() - START)}</b>")
+
+
 @Client.on_message(filters.command("id") & filters.private)
 async def _id(client, m):
     await m.reply(f"Your Telegram ID: <code>{m.from_user.id}</code>")
@@ -81,7 +89,7 @@ async def _myplan(client, m):
 @Client.on_callback_query(filters.regex(r"^help$"))
 async def _help(client, q):
     text = ("<b>Commands</b>\n\n/start - check I am alive\n/id - get your Telegram ID\n"
-            "/myplan - your premium plan details\n/redeem - redeem a premium code\n")
+            "/myplan - your premium plan details\n/redeem - redeem a premium code\n/ping - check bot speed\n")
     if q.from_user.id in config.ADMINS:
         text += ("\n<b>Admin</b>\n/link - store a single message or file\n"
                  "/batch - store multiple messages from a channel\n"

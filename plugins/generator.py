@@ -1,8 +1,10 @@
+import asyncio
 import secrets
 import time
 import urllib.parse
 
 from pyrogram import Client, filters
+from pyrogram.errors import FloodWait
 from pyrogram.enums import ChatMemberStatus
 from pyrogram.types import KeyboardButton, ReplyKeyboardMarkup, ReplyKeyboardRemove
 
@@ -22,12 +24,13 @@ async def _need_db(m):
     return False
 
 
-def _link_view(payload, code=None):
+def _link_view(payload, code=None, total=None):
     url = make_link(payload)
     rows = [[("🔗 Open Link", url), ("♻️ Share URL", "https://t.me/share/url?url=" + urllib.parse.quote(url))]]
     if code:
         rows.append([("⚙️ Link Settings", f"sp:o:{code}")])
-    return f"🔗 <b>Here is your link:</b>\n\n<code>{url}</code>", kb(rows)
+    count = f"\n\n📦 Total files: <b>{total}</b>" if total else ""
+    return f"🔗 <b>Here is your link:</b>\n\n<code>{url}</code>{count}", kb(rows)
 
 
 async def _finish(msg, uid, kind, payload=None, **data):
@@ -38,7 +41,8 @@ async def _finish(msg, uid, kind, payload=None, **data):
             code = secrets.token_urlsafe(24)
             await links.insert_one({"_id": code, "type": kind, "owner": uid, "t": time.time(), **data})
             payload = encode_payload("l", code)
-        text, markup = _link_view(payload, code if kind == "special" else None)
+        total = len(data["ids"]) if "ids" in data else (1 if kind == "single" else None)
+        text, markup = _link_view(payload, code if kind == "special" else None, total)
         await msg.reply(text, reply_markup=markup)
         try:
             await msg.delete()
@@ -124,12 +128,21 @@ async def c_collect(client, m):
     if not await _need_db(m):
         return
     kind = {"custom_batch": "custom", "multiple_batch": "multiple", "special_link": "special"}[m.command[0].lower()]
-    set_state(m.from_user.id, "collect", kind=kind, ids=[])
+    set_state(m.from_user.id, "collect", kind=kind, items=[], inflight=0, last=0.0,
+              lock=asyncio.Lock(), finishing=False)
     await m.reply(
         "Send me your messages which you want to store...\n"
         + ("You can send multiple messages at once.\n\n" if kind != "custom" else "Send them one by one.\n\n")
         + "Send ✅ to finish.\nSend ❌ to cancel.\n\n⏱ Auto-cancel after ten minutes of inactivity.",
         reply_markup=KEYS)
+
+
+async def _settle(st):
+    """Waits until every message already sent has been saved (nothing in progress, nothing new for ~2s)."""
+    for _ in range(180):
+        await asyncio.sleep(0.7)
+        if st["inflight"] == 0 and time.time() - st["last"] > 2:
+            return
 
 
 @action("collect")
@@ -139,18 +152,38 @@ async def a_collect(client, m, st):
         clear_state(uid)
         return await m.reply("❌ Process cancelled.", reply_markup=ReplyKeyboardRemove())
     if txt == "✅":
-        if not st["ids"]:
+        if st["finishing"]:
+            return
+        if not st["items"] and st["inflight"] == 0:
             return await m.reply("Send at least one message first.")
+        st["finishing"] = True
+        wait = await m.reply("🔄 Counting your files...", reply_markup=ReplyKeyboardRemove())
+        await _settle(st)
         clear_state(uid)
-        wait = await m.reply("🔄 Processing...", reply_markup=ReplyKeyboardRemove())
-        return await _finish(wait, uid, st["kind"], channel=db_channel(), ids=st["ids"])
+        ids = [saved for _, saved in sorted(st["items"])]  # original send order
+        if not ids:
+            return await wait.edit_text("❌ No file could be saved. Try again.")
+        return await _finish(wait, uid, st["kind"], channel=db_channel(), ids=ids)
+    st["inflight"] += 1
+    st["last"] = time.time()
     try:
-        c = await m.copy(db_channel())
-        st["ids"].append(c.id)
+        for _ in range(3):
+            try:
+                async with st["lock"]:  # one copy at a time keeps order and avoids flood limits
+                    c = await m.copy(db_channel())
+                st["items"].append((m.id, c.id))
+                break
+            except FloodWait as e:
+                await asyncio.sleep(e.value + 1)
+        else:
+            await m.reply("❌ Could not save this message (too many requests). Send it again.")
     except Exception as e:
-        return await m.reply(f"❌ Could not save this message.\n<code>{e}</code>")
+        await m.reply(f"❌ Could not save this message.\n<code>{e}</code>")
+    finally:
+        st["inflight"] -= 1
+        st["last"] = time.time()
     if st["kind"] == "custom":
-        await m.reply(f"✅ Saved ({len(st['ids'])})", quote=True)
+        await m.reply(f"✅ Saved ({len(st['items'])})", quote=True)
 
 
 # ---------------------------------------------------------------- special link settings
@@ -174,7 +207,7 @@ async def sp_cb(client, q):
     if not doc:
         return await q.answer("Link not found.", show_alert=True)
     if op == "b":
-        text, markup = _link_view(encode_payload("l", code), code)
+        text, markup = _link_view(encode_payload("l", code), code, len(doc.get("ids", [])))
         await q.answer()
         return await edit_ui(q.message, text, markup)
     if op == "x":
