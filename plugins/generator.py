@@ -32,13 +32,26 @@ def _link_view(payload, code=None):
 
 async def _finish(msg, uid, kind, payload=None, **data):
     """single / batch links carry everything inside the (signed) payload, lists are saved in the database."""
-    code = None
-    if payload is None:
-        code = secrets.token_urlsafe(24)
-        await links.insert_one({"_id": code, "type": kind, "owner": uid, "t": time.time(), **data})
-        payload = encode_payload("l", code)
-    text, markup = _link_view(payload, code if kind == "special" else None)
-    await msg.edit_text(text, reply_markup=markup)
+    try:
+        code = None
+        if payload is None:
+            code = secrets.token_urlsafe(24)
+            await links.insert_one({"_id": code, "type": kind, "owner": uid, "t": time.time(), **data})
+            payload = encode_payload("l", code)
+        text, markup = _link_view(payload, code if kind == "special" else None)
+        await msg.reply(text, reply_markup=markup)
+        try:
+            await msg.delete()
+        except Exception:
+            pass
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        err = f"❌ Could not create the link.\n<code>{e.__class__.__name__}: {str(e)[:300]}</code>"
+        try:
+            await msg.edit_text(err)
+        except Exception:
+            await msg.reply(err)
 
 
 # ---------------------------------------------------------------- /link

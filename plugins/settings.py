@@ -245,7 +245,7 @@ def sc_pl():
             f"Status: {ok(S['perm_on'])}\n"
             f"Redirector: <code>{esc(S['perm_base']) or 'built-in (your server /go/...)'}</code>\n\n"
             "Put your Vercel redirector URL here (example: https://your-redirector.vercel.app). Links become "
-            "<code>redirector/&lt;code&gt;</code> and the page asks this bot's server for the current bot username, "
+            "<code>redirector/?p=&lt;code&gt;</code> and the page asks this bot's server for the current bot username, "
             "so they keep working after you change the bot token.\n\n"
             "Leave it empty to use the built-in link on your own server.")
     return text, kb([[(f"Permanent Link - {ok(S['perm_on'])}", "s:plt")], [("Set Redirector URL", "s:plu")],
@@ -763,6 +763,8 @@ async def settings_cmd(client, m):
 async def dbinfo(client, m):
     """Shows where the data lives, so you can check it survives restarts."""
     saved = await database.cfg.find_one({"_id": "main"}) is not None
+    werr = await database.write_test()
     await m.reply(
         f"🗄 <b>Database</b>\n\nName: <code>{database.db.name}</code>\nSettings saved: {'yes ✅' if saved else 'no ❌'}\n"
+        f"Write test: {'OK ✅' if not werr else '❌ ' + esc(werr)}\n"
         f"Links: <b>{await database.links.count_documents({})}</b>\nUsers: <b>{await database.users.count_documents({})}</b>")
