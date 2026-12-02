@@ -72,7 +72,7 @@ async def send_prompt(client, chat_id, uid, g, payload):
         if not S["monetag"]["zone"] or not config.BASE_URL:
             await log(client, "⚠️ Monetag zone ID or BASE_URL is not set, users cannot verify.")
             return await client.send_message(chat_id, "⚠️ Verification is not available right now. Try again later.")
-        rows.append([("🎬 Watch Ads 🎬", WebAppInfo(url=f"{config.BASE_URL}/ad?t={token}"))])
+        rows.append([("🎬 Watch Ads 🎬", WebAppInfo(url=f"{config.BASE_URL}/ad?t={token}"), "success")])
         tut, tut_text = S["monetag"]["tutorial"], "🧊 How To Watch Ads 🧊"
     else:
         cfg = S["vsteps"][str(g["idx"])]
@@ -80,18 +80,18 @@ async def send_prompt(client, chat_id, uid, g, payload):
         if not short:
             await log(client, f"⚠️ Shortener of verification step {g['idx']} failed or is not set.")
             return await client.send_message(chat_id, "⚠️ Verification is not available right now. Try again later.")
-        rows.append([("✅ Verify", short)])
+        rows.append([("✅ Verify", short, "success")])
         tut, tut_text = cfg["tutorial"], "📖 How To Verify"
     await tokens.insert_one({
         "_id": token, "uid": uid, "kind": prov, "mode": g["mode"], "idx": g["idx"], "pos": g["pos"],
         "total": g["total"], "payload": payload, "t": time.time(), "used": False,
     })
     if tut:
-        rows.append([(tut_text, tut)])
+        rows.append([(tut_text, tut, "primary")])
     if S["refer_on"]:
-        rows.append([("👥 Refer and Earn Premium", "refer")])
+        rows.append([("👥 Refer and Earn Premium", "refer", "primary")])
     if S["premium_on"] and S["plans"]:
-        rows.append([("💸 Buy Premium - No Need To Verify", "buy")])
+        rows.append([("💸 Buy Premium - No Need To Verify", "buy", "default")])
 
     if prov == "monetag":
         text = ("<blockquote>To open this link please click on Watch Ads button, watch a short ad and then press Open Link.\n\n"

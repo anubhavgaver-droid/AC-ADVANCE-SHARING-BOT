@@ -18,7 +18,7 @@ from plugins.router import STATE, action, clear_state, set_state
 
 CANCEL_LINE = "\n\n/cancel - cancel this process."
 MENU_TEXT = "Do you want to create a new special link, or modify an existing one, or delete it?"
-MENU = kb([[("CREATE", "sl:c"), ("MODIFY", "sl:m")], [("DELETE", "sl:d"), ("CLOSE", "sl:x")]])
+MENU = kb([[("CREATE", "sl:c", "success"), ("MODIFY", "sl:m", "primary")], [("DELETE", "sl:d", "danger"), ("CLOSE", "sl:x", "danger")]])
 
 
 # ---------------------------------------------------------------- helpers
@@ -121,12 +121,12 @@ def _panel(doc):
             f"- Auto delete: {ad_t}</blockquote>")
     ok = lambda b: " ✅" if b else ""
     rows = [
-        [("EDIT CONTENTS", f"sl:e:{c}"), (f"PREMIUM{ok(doc.get('premium_only'))}", f"sl:pr:{c}")],
+        [("EDIT CONTENTS", f"sl:e:{c}", "primary"), (f"PREMIUM{ok(doc.get('premium_only'))}", f"sl:pr:{c}", "success" if doc.get("premium_only") else "primary")],
         [(f"PASS CODE{ok(doc.get('passhash'))}", f"sl:pw:{c}"), (f"AUTO EXPIRE{ok(exp)}", f"sl:ex:{c}")],
         [("GET LINK", f"sl:gl:{c}"), ("DELETE", f"sl:dl:{c}")],
         [(f"PROTECT CONTENT: {prot}", f"sl:pt:{c}")],
         [(f"VERIFICATION: {'SKIP' if doc.get('verify') == 'off' else 'DEFAULT'}", f"sl:vf:{c}"), (f"AUTO DELETE: {ad_t}", f"sl:ad:{c}")],
-        [("CLOSE", "sl:x")],
+        [("CLOSE", "sl:x", "danger")],
     ]
     return text, kb(rows)
 
@@ -263,7 +263,7 @@ async def _dispatch(client, q, uid, op, code, arg):
                               f"<code>0</code> to turn it off, or <code>default</code>.{CANCEL_LINE}")
     if op == "dl":
         return await _show(q, f"⚠️ <b>Delete this link?</b>\n\nIt has {len(doc['ids'])} messages and will stop working.",
-                           kb([[("YES, DELETE", f"sl:dy:{c}"), ("NO", f"sl:o:{c}")]]))
+                           kb([[("YES, DELETE", f"sl:dy:{c}", "danger"), ("NO", f"sl:o:{c}", "primary")]]))
     if op == "dy":
         await links.delete_one({"_id": c})
         return await _show(q, "🗑 Link deleted.")
@@ -273,7 +273,7 @@ async def _dispatch(client, q, uid, op, code, arg):
 async def _status(client, st, msg=None):
     text = (f"Stored Message - {len(st['items'])}\n\n" + ("⏸ Paused. Tap Resume to continue." if st["paused"]
             else "Want To Store More ? Just Send It Now."))
-    markup = kb([[("RESUME" if st["paused"] else "PAUSE", "sl:pz")], [("GENERATE LINK", "sl:g")], [("CANCEL BATCH", "sl:cb")]])
+    markup = kb([[("RESUME" if st["paused"] else "PAUSE", "sl:pz")], [("GENERATE LINK", "sl:g", "success")], [("CANCEL BATCH", "sl:cb", "danger")]])
     if msg is not None:
         try:
             await msg.edit_text(text, reply_markup=markup)
@@ -336,7 +336,7 @@ async def _open_from_link(client, m, st, confirm_delete):
         pass
     if confirm_delete:
         await _edit_panel(client, st, f"⚠️ <b>Delete this link?</b>\n\nIt has {len(doc['ids'])} messages and will stop working.",
-                          kb([[("YES, DELETE", f"sl:dy:{doc['_id']}"), ("NO", f"sl:o:{doc['_id']}")]]))
+                          kb([[("YES, DELETE", f"sl:dy:{doc['_id']}", "danger"), ("NO", f"sl:o:{doc['_id']}", "primary")]]))
     else:
         await _edit_panel(client, st, *_panel(doc))
 

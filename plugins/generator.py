@@ -14,7 +14,12 @@ from helpers import (ADMIN, db_channel, edit_ui, encode_payload, fmt_duration, f
 from plugins.router import action, clear_state, set_state
 
 CANCEL_LINE = "\n\n/cancel - cancel this process."
-KEYS = ReplyKeyboardMarkup([[KeyboardButton("❌"), KeyboardButton("✅")]], resize_keyboard=True)
+try:
+    from pyrogram.enums import ButtonStyle as _BS
+    KEYS = ReplyKeyboardMarkup([[KeyboardButton("❌", style=_BS.DANGER), KeyboardButton("✅", style=_BS.SUCCESS)]],
+                               resize_keyboard=True)
+except Exception:  # library without button styles
+    KEYS = ReplyKeyboardMarkup([[KeyboardButton("❌"), KeyboardButton("✅")]], resize_keyboard=True)
 
 
 async def _say(m, st, text, **kw):

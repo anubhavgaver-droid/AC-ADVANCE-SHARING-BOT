@@ -114,9 +114,14 @@ async def _about_text():
     import platform
 
     import database
-    try:
-        fw = f"Pyrofork {md.version('pyrofork')}"
-    except Exception:
+    fw = None
+    for pkg, label in (("kurigram", "Kurigram"), ("pyrofork", "Pyrofork"), ("pyrogram", "Pyrogram")):
+        try:
+            fw = f"{label} {md.version(pkg)}"
+            break
+        except Exception:
+            continue
+    if not fw:
         import pyrogram
         fw = f"Pyrogram {pyrogram.__version__}"
     try:

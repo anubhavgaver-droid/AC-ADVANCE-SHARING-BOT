@@ -108,7 +108,7 @@ async def _fetch(client, link):
 
 
 async def deliver(client, uid, chat_id, link, payload):
-    prog = await client.send_message(chat_id, "⏳ Please wait...", reply_markup=kb([[("❌ Cancel", "cx")]]))
+    prog = await client.send_message(chat_id, "⏳ Please wait...", reply_markup=kb([[("❌ Cancel", "cx", "danger")]]))
     key = (chat_id, prog.id)
     try:
         msgs = await _fetch(client, link)
@@ -167,7 +167,7 @@ async def autodelete_loop(client):
                 try:
                     markup = None
                     if S["getagain"]:
-                        markup = kb([[("🔁 Get File Again", f"https://t.me/{BOT['username']}?start={d['payload']}")]])
+                        markup = kb([[("🔁 Get File Again", f"https://t.me/{BOT['username']}?start={d['payload']}", "success")]])
                     try:
                         await client.edit_message_text(d["chat"], d["note"], "🗑 Your files were deleted.", reply_markup=markup)
                     except Exception:  # the notice has a photo: edit its caption instead

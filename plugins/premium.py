@@ -62,7 +62,7 @@ async def a_pay(client, m, st):
     p, u = S["plans"][st["plan"]], m.from_user
     cap = (f"💳 <b>Payment request</b>\n\nUser: {mention(u.id, u.first_name)}\nID: <code>{u.id}</code>\n"
            f"Plan: {days_label(p['days'])} — ₹{p['price']}")
-    markup = kb([[("✅ Approve", f"pok:{u.id}:{p['days']}"), ("❌ Reject", f"pno:{u.id}")]])
+    markup = kb([[("✅ Approve", f"pok:{u.id}:{p['days']}", "success"), ("❌ Reject", f"pno:{u.id}", "danger")]])
     dest = S["log_channel"] or config.LOG_CHANNEL
     for t in ([dest] if dest else config.ADMINS):
         try:
