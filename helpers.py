@@ -23,9 +23,25 @@ BOT = {"username": "", "id": 0}
 START = time.time()
 IST = timezone(timedelta(hours=5, minutes=30))  # Asia/Kolkata
 
-ADMIN = filters.create(
-    lambda _, __, u: bool(getattr(u, "from_user", None)) and u.from_user.id in config.ADMINS
-)
+def is_admin(uid):
+    return uid in config.ADMINS or uid in S["admins"]
+
+
+def is_owner(uid):
+    return uid in config.ADMINS
+
+
+def all_admins():
+    return list(dict.fromkeys(list(config.ADMINS) + list(S["admins"])))
+
+
+ADMIN = filters.create(lambda _, __, u: bool(getattr(u, "from_user", None)) and is_admin(u.from_user.id))
+
+HASHTAGS = (
+    "📋 <b>Log hashtags</b>\n\n#BOT_STARTED - bot started (server restart or deploy)\n#BOT_RESTARTED - restarted by an admin\n"
+    "#NEW_USER - a new user started the bot\n#VERIFIED - a user completed a verification\n"
+    "#PAYMENT_REQUEST - premium payment screenshot\n#REDEEM - a premium code was redeemed\n"
+    "#ADMIN_ADDED / #ADMIN_REMOVED - admin changes\n#ERROR - something went wrong")
 
 
 # ---------------------------------------------------------------- time
@@ -100,7 +116,7 @@ def _style(text, explicit=None):
         return getattr(BS, explicit.upper(), None)
     t = re.sub(r"[^\w\s/,:.-]", " ", text.lower()).strip()
     if re.search(r"\bback\b", t):
-        return None
+        return BS.PRIMARY
     if "✅" in text:
         return BS.SUCCESS
     if "❌" in text:

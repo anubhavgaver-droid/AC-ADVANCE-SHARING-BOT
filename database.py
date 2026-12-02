@@ -52,6 +52,8 @@ DEFAULTS = {
     "db_channel": 0,
     "log_channel": 0,
     "restart": None,
+    "admins": [],  # extra admins added from the bot (owners come from the ADMINS env variable)
+    "admin_info": {},
 }
 
 
