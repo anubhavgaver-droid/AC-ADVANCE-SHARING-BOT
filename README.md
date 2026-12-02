@@ -13,6 +13,7 @@ Environment variables: `API_ID, API_HASH, BOT_TOKEN, MONGO_URI, ADMINS` (your us
 4. Premium Plan -> Plans & Prices and UPI Setup.
 
 ## Files
+- web/verify.html - shortener verification page (Render URL + random token), redirects after 5 seconds
 - bot.py - starts bot + web server + auto-delete loop
 - server.py + web/index.html - Monetag mini app page and API
 - plugins/start.py, generator.py, delivery.py, verify.py, premium.py, fsub.py, settings.py, router.py

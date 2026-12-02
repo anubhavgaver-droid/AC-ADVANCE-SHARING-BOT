@@ -73,6 +73,62 @@ async def bot_json_options(_):
     return web.Response(status=204, headers=CORS)
 
 
+VERIFY_PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "verify.html")
+HEAD = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+
+
+async def _vtok(req):
+    try:
+        body = await req.json()
+    except Exception:
+        return None
+    tok = await tokens.find_one({"_id": str(body.get("t", ""))})
+    if not tok or tok.get("kind") != "shortener" or tok.get("used") or time.time() - tok["t"] > 3600:
+        return None
+    return tok
+
+
+@routes.get("/verify/{token}")
+async def verify_page(_):
+    return web.FileResponse(VERIFY_PAGE, headers=HEAD)
+
+
+@routes.post("/api/v/info")
+async def v_info(req):
+    tok = await _vtok(req)
+    if not tok:
+        return web.json_response({"ok": False, "error": "This link has expired. Open it again from the bot."}, headers=HEAD)
+    return web.json_response({"ok": True, "pos": tok["pos"], "total": tok["total"], "wait": config.MIN_PAGE_SECS}, headers=HEAD)
+
+
+@routes.post("/api/v/start")
+async def v_start(req):
+    tok = await _vtok(req)
+    if not tok:
+        return web.json_response({"ok": False, "error": "This link has expired. Open it again from the bot."}, headers=HEAD)
+    await tokens.update_one({"_id": tok["_id"]}, {"$set": {"started": time.time()}})
+    return web.json_response({"ok": True, "wait": config.MIN_PAGE_SECS}, headers=HEAD)
+
+
+@routes.post("/api/v/go")
+async def v_go(req):
+    """Only after the wait: creates the shortener link (it is never shown before) and hands it to the page."""
+    tok = await _vtok(req)
+    if not tok:
+        return web.json_response({"ok": False, "error": "This link has expired. Open it again from the bot."}, headers=HEAD)
+    if not tok.get("started") or time.time() - tok["started"] < config.MIN_PAGE_SECS - 0.5:
+        return web.json_response({"ok": False, "error": "Please wait for the timer to finish."}, headers=HEAD)
+    short = tok.get("short")
+    if not short:
+        cfg = S["vsteps"][str(tok["idx"])]
+        short = await helpers.shorten(cfg["api_url"], cfg["api_key"], f"https://t.me/{helpers.BOT['username']}?start=verify_{tok['_id']}")
+        if not short:
+            await helpers.log(bot, f"#ERROR\n⚠️ Shortener of verification step {tok['idx']} failed or is not set.")
+            return web.json_response({"ok": False, "error": "Verification is not available right now. Try again later."}, headers=HEAD)
+    await tokens.update_one({"_id": tok["_id"]}, {"$set": {"short": short, "went": time.time()}})
+    return web.json_response({"ok": True, "url": short}, headers=HEAD)
+
+
 @routes.get("/ad")
 async def ad_page(_):
     return web.FileResponse(WEB, headers={"Cache-Control": "no-store"})

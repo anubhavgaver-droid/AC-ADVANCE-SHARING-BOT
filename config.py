@@ -29,4 +29,5 @@ PORT = int(os.environ.get("PORT", "8080") or 8080)
 
 # anti-bypass: minimum seconds before a shortener verification / ad is accepted
 MIN_VERIFY_SECS = int(os.environ.get("MIN_VERIFY_SECS", "10") or 10)
+MIN_PAGE_SECS = int(os.environ.get("MIN_PAGE_SECS", "5") or 5)  # wait on the verify page before the redirect
 MIN_AD_SECS = int(os.environ.get("MIN_AD_SECS", "8") or 8)
