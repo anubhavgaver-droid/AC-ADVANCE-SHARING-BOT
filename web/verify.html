@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Verification</title>
+<style>
+  :root { --bg: #ffffff; --fg: #16181d; --muted: #6b7280; --accent: #2f7cf6; --accent-fg: #ffffff; --line: #e3e6ea; --bad: #d6453d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14161a; --fg: #eef0f3; --muted: #9aa1ab; --line: #2a2e35; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: grid; place-items: center;
+    padding: env(safe-area-inset-top) 20px env(safe-area-inset-bottom);
+  }
+  main { width: 100%; max-width: 380px; text-align: center; }
+  .step {
+    display: inline-block; padding: 4px 14px; border-radius: 999px; border: 1px solid var(--line);
+    font-size: 14px; font-weight: 600; color: var(--muted); margin-bottom: 18px; font-variant-numeric: tabular-nums;
+  }
+  h1 { font-size: 24px; line-height: 1.25; margin: 0 0 8px; font-weight: 650; }
+  p { margin: 0; color: var(--muted); }
+  button {
+    margin-top: 30px; width: 100%; padding: 16px; border: 0; border-radius: 14px;
+    background: var(--accent); color: var(--accent-fg); font: inherit; font-weight: 600; cursor: pointer;
+    font-variant-numeric: tabular-nums;
+  }
+  button:disabled { opacity: .6; cursor: default; }
+  button:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
+  #bar { height: 4px; border-radius: 4px; background: var(--line); margin-top: 14px; overflow: hidden; visibility: hidden; }
+  #bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+  #status { margin-top: 14px; min-height: 1.5em; font-size: 14px; }
+  #status.bad { color: var(--bad); }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { #bar i { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="step" id="step">Verification</div>
+  <h1 id="title">Verify to continue</h1>
+  <p id="sub">Tap the button below. You will be taken to the next page in a few seconds.</p>
+  <button id="go" type="button" disabled>Verify &amp; Continue</button>
+  <div id="bar" aria-hidden="true"><i id="fill"></i></div>
+  <p id="status" role="status" aria-live="polite">Loading…</p>
+</main>
+<script>
+const t = location.pathname.split("/").filter(Boolean).pop();
+const $ = (id) => document.getElementById(id);
+let wait = 5;
+
+function status(msg, bad) { $("status").textContent = msg || ""; $("status").className = bad ? "bad" : ""; }
+async function api(path) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t }) });
+  return r.json();
+}
+function fail(msg) { $("title").textContent = "Can't verify"; $("sub").textContent = ""; $("go").hidden = true; status(msg, true); }
+
+(async function init() {
+  try {
+    const r = await api("/api/v/info");
+    if (!r.ok) return fail(r.error);
+    wait = r.wait || 5;
+    $("step").textContent = "Verification " + r.pos + "/" + r.total;
+    $("go").disabled = false;
+    status("");
+  } catch (e) {
+    fail("Could not load. Check your connection and open the link again.");
+  }
+})();
+
+$("go").addEventListener("click", async () => {
+  const btn = $("go");
+  btn.disabled = true;
+  try {
+    const s = await api("/api/v/start");
+    if (!s.ok) return fail(s.error);
+    // the button turns into a timer, then disappears and the page redirects
+    const bar = $("bar"), fill = $("fill");
+    bar.style.visibility = "visible";
+    fill.style.transition = "width " + wait + "s linear";
+    requestAnimationFrame(() => { fill.style.width = "100%"; });
+    let left = wait;
+    btn.textContent = "Please wait " + left + "s";
+    const timer = setInterval(() => { left -= 1; if (left > 0) btn.textContent = "Please wait " + left + "s"; }, 1000);
+    await new Promise((res) => setTimeout(res, wait * 1000 + 300));
+    clearInterval(timer);
+    const g = await api("/api/v/go");
+    if (!g.ok) { bar.style.visibility = "hidden"; btn.textContent = "Verify & Continue"; btn.disabled = false; return status(g.error, true); }
+    btn.hidden = true;
+    bar.style.visibility = "hidden";
+    $("title").textContent = "Redirecting…";
+    $("sub").textContent = "Complete the next page to finish your verification.";
+    status("");
+    location.replace(g.url);
+  } catch (e) {
+    $("go").disabled = false;
+    $("go").textContent = "Verify & Continue";
+    status("Something went wrong. Tap the button to try again.", true);
+  }
+});
+</script>
+</body>
+</html>
