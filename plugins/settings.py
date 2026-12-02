@@ -12,6 +12,7 @@ import config
 import database
 from database import S, add_premium, stats, users
 import menu
+from plugins import guard
 from helpers import (ADMIN, BOT, HASHTAGS, IST, edit_ui, fmt_duration, fwd_info, is_admin, ist_date, is_owner, kb, log,
                      mention, parse_duration)
 from plugins.router import action, clear_state, set_state
@@ -47,7 +48,7 @@ def sc_main():
         [("🌍 Refer and Earn", "s:rf")], [("⏰ Token Verification", "s:tv")], [("📢 Force Subscribe", "s:fs")],
         [("🍿 Caption", "s:cap"), ("🖼 Thumbnail", "s:th")], [("🔘 Button", "s:bt"), ("♻️ Auto Delete", "s:ad")],
         [("♾ Permanent Link", "s:pl")], [(f"🔒 Protect Content {ok(S['protect'])}", "s:prot")],
-        [("🗄 Database Channel", "s:db"), ("📜 Log Channel", "s:lg")], [("👮 Admins", "s:am")], [("🔄 Restart", "s:rs")],
+        [("🗄 Database Channel", "s:db"), ("📜 Log Channel", "s:lg")], [("👮 Admins", "s:am"), ("🚫 Ban & Spam", "s:bn")], [("🔄 Restart", "s:rs")],
         [("« Back", "home")],
     ]
     return "⚙️ <b>Settings</b>\n\nCustomize your bot as per your need.", kb(rows)
@@ -294,6 +295,18 @@ def sc_lg():
                                           [("🔔 Send Test Message", "s:lgt")], [back()]])
 
 
+@screen("bn")
+def sc_bn():
+    a = S["antispam"]
+    text = ("🚫 <b>Ban & Spam</b>\n\n<blockquote>Banned users cannot use the bot at all. Anti-spam mutes a user for a short time "
+            "when they send too many requests too fast. Admins are never limited.</blockquote>\n\n"
+            f"Banned users: <b>{len(guard.BANNED)}</b>\nAnti-spam: {'ON ✅' if a['on'] else 'OFF ❌'}\n"
+            f"Rule: more than <b>{a['limit']}</b> requests in <b>{a['window']}s</b> = muted for <b>{a['mute']}s</b>")
+    rows = [[("🚫 Ban User", "s:bnb", "danger"), ("♻️ Unban User", "s:bnu", "success")], [("📋 Banned List", "s:bnl")],
+            [(f"Anti-Spam - {'ON ✅' if a['on'] else 'OFF ❌'}", "s:bns")], [("⚙️ Anti-Spam Limits", "s:bnc")]]
+    return text, kb(rows + [[back()]])
+
+
 @screen("admins")
 def sc_admins():
     owners = "\n".join(f"👑 <code>{i}</code>" for i in config.ADMINS) or "-"
@@ -342,6 +355,9 @@ ASKS = {  # name: (action, prompt)
     "adm": ("ad_msg", "Send the auto delete message. Use <code>{time}</code> for the delete time (HTML allowed)."),
     "plu": ("pl_url", "Send your redirector URL (example: https://your-redirector.vercel.app/)."),
     "plp": ("pl_param", "Send the query parameter name your redirector reads (example: <code>url</code>)."),
+    "bnb": ("bn_ban", "Send the user ID to ban. You can add a reason after it.\nExample: <code>123456789 spam</code>"),
+    "bnu": ("bn_unban", "Send the user ID to unban."),
+    "bnc": ("bn_cfg", "Send <code>limit window mute</code> in numbers.\nExample: <code>8 10 30</code> = more than 8 requests in 10 seconds mutes the user for 30 seconds."),
     "ama": ("admin_add", "Send the user ID of the new admin, or forward a message from that user."),
     "dba": ("chan_db", "Forward a message from your database channel, or send its ID. Make me admin there."),
     "lga": ("chan_log", "Forward a message from your log channel, or send its ID. Make me admin there."),
@@ -355,7 +371,10 @@ async def panel(client, q):
     uid = q.from_user.id
     if name in ("am", "ama", "amr") and not is_owner(uid):
         return await q.answer("Only the owner can manage admins.", show_alert=True)
-    if name in NAV:
+    if name == "bn":
+        await guard.ensure()
+        await go(q, "bn")
+    elif name in NAV:
         await go(q, NAV[name], *a)
     elif name in TOGGLES:
         key, scr = TOGGLES[name]
@@ -449,6 +468,15 @@ async def panel(client, q):
             S["fsub_channels"].pop(int(a[0]))
             await S.save()
         await go(q, "fs")
+    elif name == "bns":
+        S["antispam"]["on"] = not S["antispam"]["on"]
+        await S.save()
+        await go(q, "bn")
+    elif name == "bnl":
+        rows = await guard.banned_list()
+        lines = [f"<code>{u['_id']}</code>" + (f" - {esc(u['ban_reason'])}" if u.get("ban_reason") else "") for u in rows]
+        await q.answer()
+        await q.message.reply("🚫 <b>Banned users</b>\n\n" + ("\n".join(lines) if lines else "No banned users."))
     elif name == "amr":
         rm = int(a[0])
         if rm in S["admins"]:
@@ -836,6 +864,33 @@ async def a_admin_add(client, m, st):
         note += "\n\n⚠️ I could not message them. Ask them to start the bot once, then send /start."
     await log(client, f"#ADMIN_ADDED\n👮 {esc(name) or 'User'} <code>{new}</code> added by {mention(m.from_user.id, m.from_user.first_name)}")
     await done(client, m, st, "admins", note=note)
+
+
+@action("bn_ban")
+async def a_bn_ban(client, m, st):
+    p = _text(m).split(None, 1)
+    if not p or not p[0].lstrip("-").isdigit():
+        return await m.reply("❌ Send a numeric user ID, then an optional reason.")
+    r = await guard.do_ban(client, int(p[0]), p[1] if len(p) > 1 else "", m.from_user.id, m.from_user.first_name)
+    await done(client, m, st, "bn", note="❌ Admins cannot be banned." if r == "admin" else f"🚫 <code>{p[0]}</code> is banned.")
+
+
+@action("bn_unban")
+async def a_bn_unban(client, m, st):
+    if not _text(m).lstrip("-").isdigit():
+        return await m.reply("❌ Send a numeric user ID.")
+    ok_ = await guard.do_unban(client, int(_text(m)), m.from_user.id, m.from_user.first_name)
+    await done(client, m, st, "bn", note="✅ Unbanned." if ok_ else "This user was not banned.")
+
+
+@action("bn_cfg")
+async def a_bn_cfg(client, m, st):
+    p = _text(m).split()
+    if len(p) != 3 or not all(x.isdigit() and int(x) > 0 for x in p):
+        return await m.reply("❌ Send three numbers: <code>limit window mute</code>, e.g. <code>8 10 30</code>.")
+    S["antispam"].update(limit=int(p[0]), window=int(p[1]), mute=int(p[2]))
+    await S.save()
+    await done(client, m, st, "bn")
 
 
 @action("chan_db")

@@ -27,6 +27,9 @@ def _welcome(user):
 
 async def _register(client, user, arg):
     doc, new = await ensure_user(user)
+    if doc.get("blocked"):
+        from database import users as _users
+        await _users.update_one({"_id": user.id}, {"$set": {"blocked": False}})
     if new:
         await log(client, f"#NEW_USER\n👤 <b>New user</b>\n{mention(user.id, user.first_name)} <code>{user.id}</code>")
         if arg.startswith("ref_") and S["refer_on"]:
@@ -93,6 +96,7 @@ def _help_text(uid):
         text += ("\n<b>Admin</b>\n/link - store a single message or file\n/batch - store messages from a channel (first and last)\n"
                  "/custom_batch - store random messages one by one\n/multiple_batch - store multiple random messages at once\n"
                  "/special_link - link with its own settings\n/createcode - create premium redeem codes\n"
+                 "/ban, /unban, /banlist - manage banned users\n/broadcast - send a message to users\n"
                  "/settings - bot settings\n/dbinfo - database status")
     return text
 
@@ -106,7 +110,8 @@ FEATURES = (
     "progress resets at midnight (IST).\n• Premium plans with UPI QR and screenshot approval, redeem codes, refer and earn, free usage limit.\n"
     "• Force subscribe: direct join or join request, many channels.\n\n"
     "<b>Delivery</b>\n• Auto delete with Get File Again, protect content, custom caption and buttons, cancel while sending.\n"
-    "• Permanent links through your redirector.\n• Thumbnail for every screen, log channel, admin settings panel.")
+    "• Permanent links through your redirector.\n• Thumbnail for every screen, log channel, admin settings panel.\n"
+    "• Broadcast, ban / unban and anti-spam.")
 
 
 async def _about_text():
