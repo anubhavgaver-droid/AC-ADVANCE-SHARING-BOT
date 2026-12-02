@@ -79,17 +79,58 @@ def fmt_duration(s):
 
 
 # ---------------------------------------------------------------- telegram helpers
+try:  # Kurigram / recent Pyrofork: coloured buttons
+    from pyrogram.enums import ButtonStyle as BS
+except Exception:
+    BS = None
+
+_DANGER = re.compile(r"\b(delete|remove|cancel|close|reject|clear|stop|restart|disable|disabled|off)\b")
+_SUCCESS = re.compile(r"\b(approve|generate|get file|get link|watch|verify|enable|add|set|create|save|resume|yes|buy|"
+                      r"try again|open link|join|confirm|continue)\b")
+_PRIMARY = re.compile(r"\b(about|help|features|settings|modify|edit|premium|refer|pause|tutorial|how to|share|mode|time|"
+                      r"plan|plans|account|channel|caption|thumbnail|button|permanent|protect|force|free|token|steps|"
+                      r"redirector|expire|pass code|verification|upi|message|users|list|links?|steps|blur|monetag)\b")
+
+
+def _style(text, explicit=None):
+    """Red = destructive / off, green = positive / on, blue = normal action, none = neutral (e.g. Back)."""
+    if BS is None:
+        return None
+    if explicit:
+        return getattr(BS, explicit.upper(), None)
+    t = re.sub(r"[^\w\s/,:.-]", " ", text.lower()).strip()
+    if re.search(r"\bback\b", t):
+        return None
+    if "✅" in text:
+        return BS.SUCCESS
+    if "❌" in text:
+        return BS.DANGER
+    if t.startswith("on "):
+        return BS.SUCCESS
+    if t.startswith("off "):
+        return BS.DANGER
+    if "auto delete" in t or "auto expire" in t:
+        return BS.PRIMARY
+    for rx, style in ((_DANGER, BS.DANGER), (_SUCCESS, BS.SUCCESS), (_PRIMARY, BS.PRIMARY)):
+        if rx.search(t):
+            return style
+    return None
+
+
 def kb(rows):
+    """rows of (text, value) or (text, value, "primary" | "success" | "danger" | "default")."""
     out = []
     for r in rows:
         row = []
-        for t, v in r:
-            if isinstance(v, WebAppInfo):
-                row.append(B(t, web_app=v))
-            elif v.startswith(("http://", "https://", "tg://")):
-                row.append(B(t, url=v))
-            else:
-                row.append(B(t, callback_data=v))
+        for item in r:
+            t, v = item[0], item[1]
+            style = _style(t, item[2] if len(item) > 2 else None)
+            kw = {"web_app": v} if isinstance(v, WebAppInfo) else (
+                {"url": v} if v.startswith(("http://", "https://", "tg://")) else {"callback_data": v})
+            try:
+                row.append(B(t, style=style, **kw) if style else B(t, **kw))
+            except TypeError:  # library without button styles: plain button
+                row.append(B(t, **kw))
         out.append(row)
     return M(out)
 

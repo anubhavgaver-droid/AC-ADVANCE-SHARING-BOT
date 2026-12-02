@@ -1,4 +1,4 @@
-# File Store Bot (Pyrogram/Pyrofork + MongoDB)
+# File Store Bot (Kurigram + MongoDB)
 
 Start command: `python3 bot.py`   |   Build command: `pip install -r requirements.txt`
 
