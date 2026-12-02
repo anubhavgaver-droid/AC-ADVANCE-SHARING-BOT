@@ -137,6 +137,10 @@ def _b64d(s):
         return None
 
 
+def hash_pass(code, password):
+    return hashlib.sha256(f"{code}:{password}".encode()).hexdigest()
+
+
 def _sig(data):
     return hmac.new(_secret(), data.encode(), hashlib.sha256).hexdigest()[:10]
 
@@ -195,13 +199,38 @@ async def send_ui(client, chat_id, text, markup=None, key=None):
     return await client.send_message(chat_id, text, reply_markup=markup)
 
 
+async def _edit_photo(client, msg, thumb, text, markup):
+    """Edits a photo message IN PLACE and sets the blur (spoiler) flag explicitly, so blur stays on every screen."""
+    blur = bool(S["thumb_blur"])
+    try:
+        from pyrogram import raw, utils
+        from pyrogram.file_id import FileType
+
+        media = utils.get_input_media_from_file_id(thumb, FileType.PHOTO)
+        media.spoiler = blur
+        parsed = await utils.parse_text_entities(client, text, client.parse_mode, None)
+        await client.invoke(raw.functions.messages.EditMessage(
+            peer=await client.resolve_peer(msg.chat.id), id=msg.id, media=media,
+            reply_markup=await markup.write(client) if markup else None,
+            message=parsed["message"], entities=parsed["entities"]))
+        return
+    except MessageNotModified:
+        raise
+    except Exception as e:
+        print("raw photo edit failed, using library edit:", e.__class__.__name__, e)
+    try:
+        media = InputMediaPhoto(thumb, caption=text, has_spoiler=blur)
+    except TypeError:
+        media = InputMediaPhoto(thumb, caption=text)
+    await msg.edit_media(media, reply_markup=markup)
+
+
 async def show(client, msg, key, text, markup=None):
-    """Shows a screen. Photo -> photo is EDITED in place when blur is OFF.
-    With blur ON the new screen is sent as a fresh photo (Telegram only applies the blur when sending), then the old one is removed."""
+    """Shows a screen by EDITING the current message (blur stays). Only resends if photo <-> text changes."""
     thumb, has_photo = thumb_for(key), bool(msg.photo)
     try:
-        if thumb and has_photo and not S["thumb_blur"]:
-            await msg.edit_media(InputMediaPhoto(thumb, caption=text), reply_markup=markup)
+        if thumb and has_photo:
+            await _edit_photo(client, msg, thumb, text, markup)
             return
         if not thumb and not has_photo:
             await msg.edit_text(text, reply_markup=markup)
@@ -211,7 +240,7 @@ async def show(client, msg, key, text, markup=None):
     except Exception as e:
         print("edit failed, resending:", e.__class__.__name__, e)
     new = await send_ui(client, msg.chat.id, text, markup, key)
-    if new:  # delete the old screen only after the new one is visible, so nothing flickers away
+    if new:
         try:
             await msg.delete()
         except Exception:
@@ -219,6 +248,7 @@ async def show(client, msg, key, text, markup=None):
 
 
 async def edit_ui(msg, text, markup=None):
+    """Admin panels: edit in place (caption if the message has a photo)."""
     try:
         if msg.photo or msg.video or msg.document:
             await msg.edit_caption(text, reply_markup=markup)
@@ -226,6 +256,13 @@ async def edit_ui(msg, text, markup=None):
             await msg.edit_text(text, reply_markup=markup)
     except MessageNotModified:
         pass
+    except Exception as e:
+        print("panel edit failed:", e.__class__.__name__, e)
+        try:  # e.g. the text is too long for a caption: show it as a normal message instead
+            await msg.delete()
+            await msg._client.send_message(msg.chat.id, text, reply_markup=markup)
+        except Exception:
+            pass
 
 
 async def log(client, text, key="log_channel"):
