@@ -55,8 +55,11 @@ async def start(client, m):
         tok = await tokens.find_one({"_id": arg[7:]})
         if not tok or tok["uid"] != user.id or tok.get("used"):
             return await m.reply("❌ This verification link is invalid or already used.")
-        if time.time() - tok["t"] < config.MIN_VERIFY_SECS:
-            return await m.reply("❌ Verification failed. Open the verify link and complete all the steps on the page.")
+        ref = tok.get("went") or (tok["t"] if tok.get("direct") else None)
+        if not ref:
+            return await m.reply("❌ Verification failed. Tap the Verify button and complete the steps on the page.")
+        if time.time() - ref < config.MIN_VERIFY_SECS:
+            return await m.reply("❌ Verification failed. Please complete the steps on the page first.")
         from plugins.verify import complete
         return await complete(client, tok)
     if arg and not arg.startswith("ref_"):

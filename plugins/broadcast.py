@@ -37,7 +37,7 @@ async def _a_msg(client, m, st):
     n = {a: await users.count_documents(_filter(a)) for a in ("all", "premium", "free")}
     await m.reply(
         f"Who should receive this message?\n\n👥 All: <b>{n['all']}</b>\n💎 Premium: <b>{n['premium']}</b>\n🆓 Free: <b>{n['free']}</b>",
-        quote=True, reply_markup=kb([[("👥 All Users", "bc:go:all", "success")], [("💎 Premium Only", "bc:go:premium", "primary")],
+        reply_markup=kb([[("👥 All Users", "bc:go:all", "success")], [("💎 Premium Only", "bc:go:premium", "primary")],
                                      [("🆓 Free Users Only", "bc:go:free", "primary")], [("❌ Cancel", "bc:no", "danger")]]))
 
 

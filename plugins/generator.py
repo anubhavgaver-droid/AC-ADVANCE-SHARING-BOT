@@ -220,4 +220,4 @@ async def a_collect(client, m, st):
         st["inflight"] -= 1
         st["last"] = time.time()
     if st["kind"] == "custom":
-        await _say(m, st, f"✅ Saved ({len(st['items'])})", quote=True)
+        await _say(m, st, f"✅ Saved ({len(st['items'])})")

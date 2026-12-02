@@ -66,7 +66,8 @@ async def gate(uid, link):
 
 async def send_prompt(client, chat_id, uid, g, payload):
     prov = S["provider"]
-    token = secrets.token_urlsafe(8)
+    direct = False
+    token = secrets.token_urlsafe(12)
     rows = []
     if prov == "monetag":
         if not S["monetag"]["zone"] or not config.BASE_URL:
@@ -76,15 +77,20 @@ async def send_prompt(client, chat_id, uid, g, payload):
         tut, tut_text = S["monetag"]["tutorial"], "🧊 How To Watch Ads 🧊"
     else:
         cfg = S["vsteps"][str(g["idx"])]
-        short = await shorten(cfg["api_url"], cfg["api_key"], f"https://t.me/{BOT['username']}?start=verify_{token}")
-        if not short:
-            await log(client, f"#ERROR\n⚠️ Shortener of verification step {g['idx']} failed or is not set.")
-            return await client.send_message(chat_id, "⚠️ Verification is not available right now. Try again later.")
-        rows.append([("✅ Verify", short, "success")])
+        if config.BASE_URL:
+            # the user never sees the shortener link: the button opens our page, the page redirects after a few seconds
+            verify_url = f"{config.BASE_URL}/verify/{token}"
+        else:  # no BASE_URL set: old behaviour, direct shortener link
+            direct = True
+            verify_url = await shorten(cfg["api_url"], cfg["api_key"], f"https://t.me/{BOT['username']}?start=verify_{token}")
+            if not verify_url:
+                await log(client, f"#ERROR\n⚠️ Shortener of verification step {g['idx']} failed or is not set.")
+                return await client.send_message(chat_id, "⚠️ Verification is not available right now. Try again later.")
+        rows.append([("✅ Verify", verify_url, "success")])
         tut, tut_text = cfg["tutorial"], "📖 How To Verify"
     await tokens.insert_one({
         "_id": token, "uid": uid, "kind": prov, "mode": g["mode"], "idx": g["idx"], "pos": g["pos"],
-        "total": g["total"], "payload": payload, "t": time.time(), "used": False,
+        "total": g["total"], "payload": payload, "t": time.time(), "used": False, "direct": direct,
     })
     if tut:
         rows.append([(tut_text, tut, "primary")])
