@@ -52,6 +52,7 @@ DEFAULTS = {
     "db_channel": 0,
     "log_channel": 0,
     "restart": None,
+    "antispam": {"on": True, "limit": 8, "window": 10, "mute": 30},  # more than `limit` requests in `window` s -> muted for `mute` s
     "admins": [],  # extra admins added from the bot (owners come from the ADMINS env variable)
     "admin_info": {},
 }

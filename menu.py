@@ -8,7 +8,8 @@ USER_CMDS = [("start", "Check I am alive"), ("id", "Get your Telegram ID"), ("my
 ADMIN_CMDS = [("link", "Store a single message or file"), ("batch", "Store messages from a channel (first and last)"),
               ("custom_batch", "Store random messages one by one"), ("multiple_batch", "Store multiple random messages at once"),
               ("special_link", "Create, modify or delete a special link"), ("createcode", "Create premium redeem codes"),
-              ("settings", "Bot settings"), ("dbinfo", "Database status")]
+              ("ban", "Ban a user"), ("unban", "Unban a user"), ("banlist", "List banned users"),
+              ("broadcast", "Send a message to all users"), ("settings", "Bot settings"), ("dbinfo", "Database status")]
 
 
 async def set_admin_menu(app, uid):
