@@ -70,7 +70,7 @@ async def send_prompt(client, chat_id, uid, g, payload):
     rows = []
     if prov == "monetag":
         if not S["monetag"]["zone"] or not config.BASE_URL:
-            await log(client, "⚠️ Monetag zone ID or BASE_URL is not set, users cannot verify.")
+            await log(client, "#ERROR\n⚠️ Monetag zone ID or BASE_URL is not set, users cannot verify.")
             return await client.send_message(chat_id, "⚠️ Verification is not available right now. Try again later.")
         rows.append([("🎬 Watch Ads 🎬", WebAppInfo(url=f"{config.BASE_URL}/ad?t={token}"), "success")])
         tut, tut_text = S["monetag"]["tutorial"], "🧊 How To Watch Ads 🧊"
@@ -78,7 +78,7 @@ async def send_prompt(client, chat_id, uid, g, payload):
         cfg = S["vsteps"][str(g["idx"])]
         short = await shorten(cfg["api_url"], cfg["api_key"], f"https://t.me/{BOT['username']}?start=verify_{token}")
         if not short:
-            await log(client, f"⚠️ Shortener of verification step {g['idx']} failed or is not set.")
+            await log(client, f"#ERROR\n⚠️ Shortener of verification step {g['idx']} failed or is not set.")
             return await client.send_message(chat_id, "⚠️ Verification is not available right now. Try again later.")
         rows.append([("✅ Verify", short, "success")])
         tut, tut_text = cfg["tutorial"], "📖 How To Verify"
@@ -134,6 +134,6 @@ async def complete(client, tok):
         await stats.update_one({"_id": k}, {"$inc": {"n": 1}}, upsert=True)
     await send_ui(client, uid, msg, kb([[("📥 Get File", f"gf:{tok['_id']}")]]), "done")
     u = await get_user(uid) or {}
-    await log(client, f"✅ Verification {tok['pos']}/{tok['total']} ({tok['kind']}) by "
+    await log(client, f"#VERIFIED\n✅ Verification {tok['pos']}/{tok['total']} ({tok['kind']}) by "
                       f"{mention(uid, u.get('name'))} <code>{uid}</code>", key="verify_log")
     return True

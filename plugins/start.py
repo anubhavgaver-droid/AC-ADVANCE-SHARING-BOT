@@ -4,7 +4,7 @@ from pyrogram import Client, filters
 
 import config
 from database import S, add_premium, ensure_user, get_user, is_premium, tokens
-from helpers import ADMIN, BOT, START, fmt_duration, kb, log, mention, send_ui, show
+from helpers import ADMIN, BOT, START, fmt_duration, is_admin, kb, log, mention, send_ui, show
 from plugins.delivery import process_payload
 from datetime import datetime
 from helpers import IST
@@ -14,7 +14,7 @@ def _home_rows(uid):
     rows = [[("🆘 Help", "help"), ("ℹ️ About", "about")], [("✨ Features", "features")]]
     if S["refer_on"]:
         rows.append([("👥 Refer and Earn Premium", "refer")])
-    if uid in config.ADMINS:
+    if is_admin(uid):
         rows.append([("⚙️ Settings", "s:main")])
     return rows
 
@@ -28,7 +28,7 @@ def _welcome(user):
 async def _register(client, user, arg):
     doc, new = await ensure_user(user)
     if new:
-        await log(client, f"👤 <b>New user</b>\n{mention(user.id, user.first_name)} <code>{user.id}</code>")
+        await log(client, f"#NEW_USER\n👤 <b>New user</b>\n{mention(user.id, user.first_name)} <code>{user.id}</code>")
         if arg.startswith("ref_") and S["refer_on"]:
             try:
                 ref = int(arg[4:])
@@ -89,7 +89,7 @@ async def _myplan(client, m):
 def _help_text(uid):
     text = ("🆘 <b>Help</b>\n\n/start - check I am alive\n/id - get your Telegram ID\n/myplan - your premium plan details\n"
             "/redeem - redeem a premium code\n/ping - check bot speed\n")
-    if uid in config.ADMINS:
+    if is_admin(uid):
         text += ("\n<b>Admin</b>\n/link - store a single message or file\n/batch - store messages from a channel (first and last)\n"
                  "/custom_batch - store random messages one by one\n/multiple_batch - store multiple random messages at once\n"
                  "/special_link - link with its own settings\n/createcode - create premium redeem codes\n"

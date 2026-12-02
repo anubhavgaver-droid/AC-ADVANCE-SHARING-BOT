@@ -10,7 +10,7 @@ import helpers
 import plugins.fsub as fsub
 import plugins.verify as verify
 from database import S, deletes, is_premium, links, tokens, users
-from helpers import BOT, buttons_markup, fmt_duration, hash_pass, kb, send_ui
+from helpers import BOT, buttons_markup, fmt_duration, hash_pass, is_admin, kb, send_ui
 from plugins.router import action, clear_state, set_state
 
 CANCEL = set()
@@ -71,7 +71,7 @@ async def process_payload(client, uid, chat_id, payload, bypass=False):
     code = link.get("_id")
     if link.get("expire_at") and time.time() > link["expire_at"]:
         return await client.send_message(chat_id, "⌛ This link has expired.")
-    if link.get("premium_only") and uid not in config.ADMINS and not await is_premium(uid):
+    if link.get("premium_only") and not is_admin(uid) and not await is_premium(uid):
         rows = [[("💸 Buy Premium", "buy")]] if S["premium_on"] and S["plans"] else []
         return await client.send_message(chat_id, "💎 <b>This link is for premium users only.</b>",
                                          reply_markup=kb(rows) if rows else None)
@@ -93,7 +93,7 @@ async def process_payload(client, uid, chat_id, payload, bypass=False):
     except Exception as e:
         import traceback
         traceback.print_exc()
-        await helpers.log(client, f"⚠️ Error for user <code>{uid}</code>: <code>{e.__class__.__name__}: {e}</code>")
+        await helpers.log(client, f"#ERROR\n⚠️ Error for user <code>{uid}</code>: <code>{e.__class__.__name__}: {e}</code>")
         await client.send_message(chat_id, "⚠️ Something went wrong. Please try again in a moment.")
 
 

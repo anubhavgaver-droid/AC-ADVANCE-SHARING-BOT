@@ -9,7 +9,7 @@ from pyrogram import Client, filters
 
 import config
 from database import S, add_premium, codes, get_user
-from helpers import ADMIN, IST, fmt_duration, kb, mention, send_ui
+from helpers import ADMIN, IST, all_admins, fmt_duration, kb, log, mention, send_ui
 from plugins.router import action, clear_state, set_state
 
 
@@ -60,11 +60,11 @@ async def a_pay(client, m, st):
     if st["plan"] >= len(S["plans"]):
         return await m.reply("This plan is no longer available.")
     p, u = S["plans"][st["plan"]], m.from_user
-    cap = (f"💳 <b>Payment request</b>\n\nUser: {mention(u.id, u.first_name)}\nID: <code>{u.id}</code>\n"
+    cap = (f"#PAYMENT_REQUEST\n💳 <b>Payment request</b>\n\nUser: {mention(u.id, u.first_name)}\nID: <code>{u.id}</code>\n"
            f"Plan: {days_label(p['days'])} — ₹{p['price']}")
     markup = kb([[("✅ Approve", f"pok:{u.id}:{p['days']}", "success"), ("❌ Reject", f"pno:{u.id}", "danger")]])
     dest = S["log_channel"] or config.LOG_CHANNEL
-    for t in ([dest] if dest else config.ADMINS):
+    for t in ([dest] if dest else all_admins()):
         try:
             await m.copy(t, caption=cap, reply_markup=markup)
         except Exception:
@@ -127,5 +127,6 @@ async def redeem(client, m):
     if not r:
         return await m.reply("❌ Invalid or already used code.")
     until = await add_premium(m.from_user.id, r["days"] * 86400)
+    await log(client, f"#REDEEM\n🎟 Code <code>{r['_id']}</code> ({r['days']} days) redeemed by {mention(m.from_user.id, m.from_user.first_name)} <code>{m.from_user.id}</code>")
     when = datetime.fromtimestamp(until, IST).strftime("%d %b %Y, %I:%M %p")
     await m.reply(f"🎉 <b>Premium activated!</b>\nValid till: <b>{when} IST</b>")

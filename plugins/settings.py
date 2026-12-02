@@ -11,7 +11,9 @@ from pyrogram.enums import ChatMemberStatus
 import config
 import database
 from database import S, add_premium, stats, users
-from helpers import ADMIN, BOT, IST, edit_ui, fmt_duration, fwd_info, ist_date, kb, mention, parse_duration
+import menu
+from helpers import (ADMIN, BOT, HASHTAGS, IST, edit_ui, fmt_duration, fwd_info, is_admin, ist_date, is_owner, kb, log,
+                     mention, parse_duration)
 from plugins.router import action, clear_state, set_state
 
 SCREENS = {}
@@ -45,7 +47,7 @@ def sc_main():
         [("🌍 Refer and Earn", "s:rf")], [("⏰ Token Verification", "s:tv")], [("📢 Force Subscribe", "s:fs")],
         [("🍿 Caption", "s:cap"), ("🖼 Thumbnail", "s:th")], [("🔘 Button", "s:bt"), ("♻️ Auto Delete", "s:ad")],
         [("♾ Permanent Link", "s:pl")], [(f"🔒 Protect Content {ok(S['protect'])}", "s:prot")],
-        [("🗄 Database Channel", "s:db"), ("📜 Log Channel", "s:lg")], [("🔄 Restart", "s:rs")],
+        [("🗄 Database Channel", "s:db"), ("📜 Log Channel", "s:lg")], [("👮 Admins", "s:am")], [("🔄 Restart", "s:rs")],
         [("« Back", "home")],
     ]
     return "⚙️ <b>Settings</b>\n\nCustomize your bot as per your need.", kb(rows)
@@ -285,8 +287,24 @@ def sc_db():
 
 @screen("lg")
 def sc_lg():
-    return _chan_screen("log_channel", "📜 <b>Log Channel</b>", "New users and payment screenshots are sent here. Make the bot admin."), \
-        kb([[("Set Log Channel", "s:lga")], [back()]])
+    text = _chan_screen("log_channel", "📜 <b>Log Channel</b>",
+                           "New users, verifications, payment screenshots, errors and bot start / restart messages (with version, time "
+                           "and reason) are sent here with hashtags. Make the bot admin.")
+    return text + "\n\n" + HASHTAGS, kb([[("Set Log Channel", "s:lga")], [("📋 Send Hashtag List To Channel", "s:lgh")],
+                                          [("🔔 Send Test Message", "s:lgt")], [back()]])
+
+
+@screen("admins")
+def sc_admins():
+    owners = "\n".join(f"👑 <code>{i}</code>" for i in config.ADMINS) or "-"
+    info = S["admin_info"]
+    name = lambda i: esc(info.get(str(i), {}).get("name") or "Admin")
+    extra = "\n".join(f"👮 {name(i)} <code>{i}</code>" for i in S["admins"]) or "No extra admins yet."
+    text = ("👮 <b>Admins</b>\n\n<b>Owners</b> (set in Render, cannot be removed)\n" + owners + "\n\n<b>Admins</b>\n" + extra +
+            "\n\nAdmins can use /settings and every admin command. Only owners can add or remove admins.")
+    rows = [[("➕ Add Admin", "s:ama", "success")]]
+    rows += [[(f"Remove {name(i)} {i}", f"s:amr:{i}", "danger")] for i in S["admins"]]
+    return text, kb(rows + [[back()]])
 
 
 # ================================================================ callbacks
@@ -303,7 +321,7 @@ async def ask(q, act, prompt, **ctx):
 
 NAV = {"main": "main", "mt": "mt", "mta": "mt_acc", "mtm": "mt_mode", "pp": "pp", "ppp": "pp_plans", "ppu": "pp_upi",
        "fl": "fl", "rf": "rf", "tv": "tv", "tvd": "tv_dur", "fs": "fs", "cap": "cap", "th": "th", "thk": "th_key", "bt": "bt", "ad": "ad",
-       "pl": "pl", "db": "db", "lg": "lg", "vs": "vs", "vsi": "vs_time", "fsc": "fs_ch"}
+       "pl": "pl", "db": "db", "lg": "lg", "am": "admins", "vs": "vs", "vsi": "vs_time", "fsc": "fs_ch"}
 TOGGLES = {"thb": ("thumb_blur", "th"), "ppo": ("premium_on", "pp"), "fst": ("fsub_on", "fs"), "ado": ("autodel_on", "ad"), "adg": ("getagain", "ad"),
            "plt": ("perm_on", "pl"), "prot": ("protect", "main"), "rft": ("refer_on", "rf")}
 ASKS = {  # name: (action, prompt)
@@ -324,6 +342,7 @@ ASKS = {  # name: (action, prompt)
     "adm": ("ad_msg", "Send the auto delete message. Use <code>{time}</code> for the delete time (HTML allowed)."),
     "plu": ("pl_url", "Send your redirector URL (example: https://your-redirector.vercel.app/)."),
     "plp": ("pl_param", "Send the query parameter name your redirector reads (example: <code>url</code>)."),
+    "ama": ("admin_add", "Send the user ID of the new admin, or forward a message from that user."),
     "dba": ("chan_db", "Forward a message from your database channel, or send its ID. Make me admin there."),
     "lga": ("chan_log", "Forward a message from your log channel, or send its ID. Make me admin there."),
 }
@@ -334,6 +353,8 @@ PENDING_FS = {}
 async def panel(client, q):
     name, *a = q.data.split(":")[1:]
     uid = q.from_user.id
+    if name in ("am", "ama", "amr") and not is_owner(uid):
+        return await q.answer("Only the owner can manage admins.", show_alert=True)
     if name in NAV:
         await go(q, NAV[name], *a)
     elif name in TOGGLES:
@@ -428,6 +449,25 @@ async def panel(client, q):
             S["fsub_channels"].pop(int(a[0]))
             await S.save()
         await go(q, "fs")
+    elif name == "amr":
+        rm = int(a[0])
+        if rm in S["admins"]:
+            S["admins"].remove(rm)
+            S["admin_info"].pop(str(rm), None)
+            await S.save()
+            await menu.reset_menu(client, rm)
+            await log(client, f"#ADMIN_REMOVED\n👮 Admin <code>{rm}</code> removed by {mention(uid, q.from_user.first_name)}")
+        await go(q, "admins")
+    elif name == "lgh":
+        if not (S["log_channel"] or config.LOG_CHANNEL):
+            return await q.answer("Set the Log Channel first.", show_alert=True)
+        await log(client, HASHTAGS)
+        await q.answer("Hashtag list sent to the log channel ✅", show_alert=True)
+    elif name == "lgt":
+        if not (S["log_channel"] or config.LOG_CHANNEL):
+            return await q.answer("Set the Log Channel first.", show_alert=True)
+        await log(client, f"#LOG_TEST\n🔔 Test message from {mention(uid, q.from_user.first_name)}")
+        await q.answer("Test message sent ✅", show_alert=True)
     elif name == "plc":
         S["perm_base"] = ""
         await S.save()
@@ -452,7 +492,7 @@ async def panel(client, q):
     elif name == "rs":
         await q.answer("Restarting...")
         msg = await q.message.reply("🔄 Restarting the bot...")
-        S["restart"] = {"chat": msg.chat.id, "id": msg.id}
+        S["restart"] = {"chat": msg.chat.id, "id": msg.id, "by": uid, "name": q.from_user.first_name}
         await S.save()
         os.execv(sys.executable, [sys.executable] + sys.argv)
     try:
@@ -763,6 +803,39 @@ async def _set_channel(client, m, st, key, scr):
     S[key] = chat.id
     await S.save()
     await done(client, m, st, scr)
+
+
+def _user_id(m):
+    t = (m.text or "").strip()
+    if t.lstrip("-").isdigit():
+        return int(t)
+    u = getattr(m, "forward_from", None) or getattr(getattr(m, "forward_origin", None), "sender_user", None)
+    return u.id if u else None
+
+
+@action("admin_add")
+async def a_admin_add(client, m, st):
+    new = _user_id(m)
+    if not new:
+        return await m.reply("❌ Send a numeric user ID, or forward a message from that user (hidden accounts can't be read).")
+    if is_admin(new):
+        return await m.reply("This user is already an admin.")
+    name = ""
+    try:
+        name = (await client.get_users(new)).first_name or ""
+    except Exception:
+        pass
+    S["admins"].append(new)
+    S["admin_info"][str(new)] = {"name": name, "by": m.from_user.id, "t": time.time()}
+    await S.save()
+    note = f"✅ <code>{new}</code> is now an admin."
+    try:
+        await client.send_message(new, "👮 <b>You are now an admin of this bot.</b>\n\nSend /settings to manage it.")
+        await menu.set_admin_menu(client, new)
+    except Exception:
+        note += "\n\n⚠️ I could not message them. Ask them to start the bot once, then send /start."
+    await log(client, f"#ADMIN_ADDED\n👮 {esc(name) or 'User'} <code>{new}</code> added by {mention(m.from_user.id, m.from_user.first_name)}")
+    await done(client, m, st, "admins", note=note)
 
 
 @action("chan_db")
