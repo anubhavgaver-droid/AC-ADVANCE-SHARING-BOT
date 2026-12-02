@@ -1,14 +1,17 @@
 import asyncio
 import time
 
+import config
+
 from pyrogram import Client, filters
 from pyrogram.errors import FloodWait
 
 import helpers
 import plugins.fsub as fsub
 import plugins.verify as verify
-from database import S, deletes, links, tokens, users
-from helpers import BOT, buttons_markup, fmt_duration, kb, send_ui
+from database import S, deletes, is_premium, links, tokens, users
+from helpers import BOT, buttons_markup, fmt_duration, hash_pass, kb, send_ui
+from plugins.router import action, clear_state, set_state
 
 CANCEL = set()
 
@@ -32,10 +35,50 @@ async def resolve_payload(payload):
     return None
 
 
+UNLOCKED = {}  # (user, link code) -> time the password was entered (valid for 1 hour)
+
+
+def _unlocked(uid, code):
+    return time.time() - UNLOCKED.get((uid, code), 0) < 3600
+
+
+@action("sl_unlock")
+async def _a_unlock(client, m, st):
+    link = await links.find_one({"_id": st["code"]})
+    uid = m.from_user.id
+    if not link:
+        clear_state(uid)
+        return await m.reply("❌ This link is invalid or has been removed.")
+    if hash_pass(st["code"], (m.text or "").strip()) == link.get("passhash"):
+        UNLOCKED[(uid, st["code"])] = time.time()
+        clear_state(uid)
+        try:
+            await m.delete()  # the password does not stay in the chat
+        except Exception:
+            pass
+        return await process_payload(client, uid, m.chat.id, st["payload"])
+    st["tries"] = st.get("tries", 0) + 1
+    if st["tries"] >= 5:
+        clear_state(uid)
+        return await m.reply("❌ Too many wrong attempts. Open the link again to retry.")
+    await m.reply(f"❌ Wrong password. Try again ({5 - st['tries']} left).\n\n/cancel - cancel this process.")
+
+
 async def process_payload(client, uid, chat_id, payload, bypass=False):
     link = await resolve_payload(payload)
     if not link:
         return await client.send_message(chat_id, "❌ This link is invalid or has been removed.")
+    code = link.get("_id")
+    if link.get("expire_at") and time.time() > link["expire_at"]:
+        return await client.send_message(chat_id, "⌛ This link has expired.")
+    if link.get("premium_only") and uid not in config.ADMINS and not await is_premium(uid):
+        rows = [[("💸 Buy Premium", "buy")]] if S["premium_on"] and S["plans"] else []
+        return await client.send_message(chat_id, "💎 <b>This link is for premium users only.</b>",
+                                         reply_markup=kb(rows) if rows else None)
+    if link.get("passhash") and not _unlocked(uid, code):
+        set_state(uid, "sl_unlock", code=code, payload=payload, tries=0)
+        return await client.send_message(chat_id, "🔒 <b>This link is password protected.</b>\n\nSend the password to continue."
+                                                  "\n\n/cancel - cancel this process.")
     missing = await fsub.not_joined(client, uid)
     if missing:
         rows = [[(f"📢 Join {c['title']}", c["link"])] for c in missing if c.get("link")]

@@ -46,7 +46,7 @@ def sc_main():
         [("🍿 Caption", "s:cap"), ("🖼 Thumbnail", "s:th")], [("🔘 Button", "s:bt"), ("♻️ Auto Delete", "s:ad")],
         [("♾ Permanent Link", "s:pl")], [(f"🔒 Protect Content {ok(S['protect'])}", "s:prot")],
         [("🗄 Database Channel", "s:db"), ("📜 Log Channel", "s:lg")], [("🔄 Restart", "s:rs")],
-        [("« Back", "s:close")],
+        [("« Back", "home")],
     ]
     return "⚙️ <b>Settings</b>\n\nCustomize your bot as per your need.", kb(rows)
 

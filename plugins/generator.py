@@ -148,11 +148,11 @@ async def a_batch(client, m, st):
 
 
 # ---------------------------------------------------------------- custom / multiple batch + special link
-@Client.on_message(filters.command(["custom_batch", "multiple_batch", "special_link"]) & filters.private & ADMIN)
+@Client.on_message(filters.command(["custom_batch", "multiple_batch"]) & filters.private & ADMIN)
 async def c_collect(client, m):
     if not await _need_db(m):
         return
-    kind = {"custom_batch": "custom", "multiple_batch": "multiple", "special_link": "special"}[m.command[0].lower()]
+    kind = {"custom_batch": "custom", "multiple_batch": "multiple"}[m.command[0].lower()]
     st = {"trash": []}
     set_state(m.from_user.id, "collect", kind=kind, items=[], inflight=0, last=0.0,
               lock=asyncio.Lock(), finishing=False, trash=st["trash"])
@@ -216,68 +216,3 @@ async def a_collect(client, m, st):
         st["last"] = time.time()
     if st["kind"] == "custom":
         await _say(m, st, f"✅ Saved ({len(st['items'])})", quote=True)
-
-
-# ---------------------------------------------------------------- special link settings
-def _sp_panel(doc):
-    code = doc["_id"]
-    v = "Skip" if doc.get("verify") == "off" else "Default"
-    p = {None: "Default", True: "ON", False: "OFF"}[doc.get("protect")]
-    a = "Default" if doc.get("autodel") is None else ("OFF" if doc["autodel"] == 0 else fmt_duration(doc["autodel"]))
-    text = (f"⚙️ <b>Special Link Settings</b>\n\n<code>{make_link(encode_payload('l', code))}</code>\n\n"
-            "These settings work only for this link. “Default” follows the main settings.")
-    rows = [[(f"🔐 Verification: {v}", f"sp:v:{code}")], [(f"🔒 Protect Content: {p}", f"sp:p:{code}")],
-            [(f"♻️ Auto Delete: {a}", f"sp:a:{code}")], [("🗑 Delete Link", f"sp:x:{code}")],
-            [("« Back", f"sp:b:{code}")]]
-    return text, kb(rows)
-
-
-@Client.on_callback_query(filters.regex(r"^sp:(\w):(.+)$") & ADMIN)
-async def sp_cb(client, q):
-    op, code = q.matches[0].group(1), q.matches[0].group(2)
-    doc = await links.find_one({"_id": code})
-    if not doc:
-        return await q.answer("Link not found.", show_alert=True)
-    if op == "b":
-        text, markup = _link_view(encode_payload("l", code), code, len(doc.get("ids", [])))
-        await q.answer()
-        return await edit_ui(q.message, text, markup)
-    if op == "x":
-        await links.delete_one({"_id": code})
-        await q.answer()
-        return await q.message.edit_text("🗑 Link deleted.")
-    if op == "a":
-        set_state(q.from_user.id, "sp_ad", code=code, panel=(q.message.chat.id, q.message.id))
-        await q.answer()
-        return await q.message.reply("Send the auto delete time for this link (e.g. 10m, 1h), <code>0</code> to turn it off, "
-                                      "or <code>default</code>." + CANCEL_LINE)
-    if op == "v":
-        doc["verify"] = None if doc.get("verify") == "off" else "off"
-        await links.update_one({"_id": code}, {"$set": {"verify": doc["verify"]}})
-    elif op == "p":
-        doc["protect"] = {None: True, True: False, False: None}[doc.get("protect")]
-        await links.update_one({"_id": code}, {"$set": {"protect": doc["protect"]}})
-    elif op == "o":
-        pass
-    text, markup = _sp_panel(doc)
-    await edit_ui(q.message, text, markup)
-    await q.answer()
-
-
-@action("sp_ad")
-async def a_sp_ad(client, m, st):
-    t = (m.text or "").strip().lower()
-    val = None if t == "default" else (0 if t in ("0", "off") else parse_duration(t))
-    if t != "default" and val is None:
-        return await m.reply("❌ Invalid time. Try 10m, 1h, 1d.")
-    if val == -1:
-        return await m.reply("❌ Use a duration like 30m or 2h.")
-    clear_state(m.from_user.id)
-    await links.update_one({"_id": st["code"]}, {"$set": {"autodel": val}})
-    doc = await links.find_one({"_id": st["code"]})
-    text, markup = _sp_panel(doc)
-    try:
-        await client.edit_message_text(st["panel"][0], st["panel"][1], text, reply_markup=markup)
-    except Exception:
-        pass
-    await m.reply("✅ Saved.")
