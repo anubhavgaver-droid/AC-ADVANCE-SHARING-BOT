@@ -54,6 +54,7 @@ DEFAULTS = {
     "db_channel": 0,
     "log_channel": 0,
     "restart": None,
+    "start_sticker": {"on": False, "file_id": "", "secs": 2},  # sent before the welcome message, deleted after `secs`
     "maintenance": {"on": False, "msg": "🛠 <b>The bot is under maintenance.</b>\n\nPlease try again in a little while."},
     "antispam": {"on": True, "limit": 8, "window": 10, "mute": 30},  # more than `limit` requests in `window` s -> muted for `mute` s
     "admins": [],  # extra admins added from the bot (owners come from the ADMINS env variable)
