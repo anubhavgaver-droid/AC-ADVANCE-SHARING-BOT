@@ -1,4 +1,5 @@
 """Admin settings panel (inline buttons). Everything is stored in MongoDB and applies instantly."""
+import asyncio
 import html
 import os
 import sys
@@ -47,7 +48,7 @@ def sc_main():
         [("🎯 Monetag Ads", "s:mt"), ("📺 AdsGram Ads", "s:ag")], [("💸 Premium Plan", "s:pp")], [("🆓 Free Usage Limit", "s:fl")],
         [("🌍 Refer and Earn", "s:rf")], [("⏰ Token Verification", "s:tv")], [("📢 Force Subscribe", "s:fs")],
         [("🍿 Caption", "s:cap"), ("🖼 Thumbnail", "s:th")], [("🔘 Button", "s:bt"), ("♻️ Auto Delete", "s:ad")],
-        [("♾ Permanent Link", "s:pl")], [(f"🔒 Protect Content {ok(S['protect'])}", "s:prot")],
+        [("♾ Permanent Link", "s:pl"), ("🎭 Start Sticker", "s:ss")], [(f"🔒 Protect Content {ok(S['protect'])}", "s:prot")],
         [("🗄 Database Channel", "s:db"), ("📜 Log Channel", "s:lg")], [("👮 Admins", "s:am"), ("🚫 Ban & Spam", "s:bn")], [("🛠 Maintenance", "s:mn"), ("🔄 Restart", "s:rs")],
         [("« Back", "home")],
     ]
@@ -334,6 +335,18 @@ def sc_lg():
                                           [("🔔 Send Test Message", "s:lgt")], [back()]])
 
 
+@screen("ss")
+def sc_ss():
+    ss = S["start_sticker"]
+    text = ("🎭 <b>Start Sticker</b>\n\n<blockquote>When a user starts the bot, this sticker is sent first. After the time you set it "
+            "is deleted and the welcome message appears.</blockquote>\n\n"
+            f"Status: {'ON ✅' if ss['on'] else 'OFF ❌'}\nSticker: {'set ✅' if ss['file_id'] else 'not set ❌'}\n"
+            f"Time: <b>{ss['secs']:g} seconds</b>")
+    rows = [[("Set Sticker", "s:sss"), ("Delete Sticker", "s:ssd")], [(f"Start Sticker - {'ON ✅' if ss['on'] else 'OFF ❌'}", "s:sso")],
+            [("⏱ Set Time", "s:sst"), ("👁 Preview", "s:ssp", "primary")], [back()]]
+    return text, kb(rows)
+
+
 @screen("mn")
 def sc_mn():
     mt = S["maintenance"]
@@ -382,7 +395,7 @@ async def ask(q, act, prompt, **ctx):
 
 NAV = {"main": "main", "mt": "mt", "mta": "mt_acc", "mtm": "mt_mode", "ag": "ag", "aga": "ag_acc", "agm": "ag_mode", "pp": "pp", "ppp": "pp_plans", "ppu": "pp_upi",
        "fl": "fl", "rf": "rf", "tv": "tv", "tvd": "tv_dur", "fs": "fs", "cap": "cap", "th": "th", "thk": "th_key", "bt": "bt", "ad": "ad",
-       "pl": "pl", "db": "db", "lg": "lg", "am": "admins", "mn": "mn", "vs": "vs", "vsi": "vs_time", "fsc": "fs_ch"}
+       "pl": "pl", "db": "db", "lg": "lg", "am": "admins", "mn": "mn", "ss": "ss", "vs": "vs", "vsi": "vs_time", "fsc": "fs_ch"}
 TOGGLES = {"thb": ("thumb_blur", "th"), "ppo": ("premium_on", "pp"), "fst": ("fsub_on", "fs"), "ado": ("autodel_on", "ad"), "adg": ("getagain", "ad"),
            "plt": ("perm_on", "pl"), "prot": ("protect", "main"), "rft": ("refer_on", "rf")}
 ASKS = {  # name: (action, prompt)
@@ -405,6 +418,8 @@ ASKS = {  # name: (action, prompt)
     "adm": ("ad_msg", "Send the auto delete message. Use <code>{time}</code> for the delete time (HTML allowed)."),
     "plu": ("pl_url", "Send your redirector URL (example: https://your-redirector.vercel.app/)."),
     "plp": ("pl_param", "Send the query parameter name your redirector reads (example: <code>url</code>)."),
+    "sss": ("ss_set", "Send the sticker you want to use (any sticker)."),
+    "sst": ("ss_time", "Send how many seconds the sticker should stay (example: <code>2</code>, or <code>0.5</code> to <code>60</code>)."),
     "mnm": ("mn_msg", "Send the message users should see during maintenance (HTML allowed)."),
     "bnb": ("bn_ban", "Send the user ID to ban. You can add a reason after it.\nExample: <code>123456789 spam</code>"),
     "bnu": ("bn_unban", "Send the user ID to unban."),
@@ -536,6 +551,31 @@ async def panel(client, q):
             S["fsub_channels"].pop(int(a[0]))
             await S.save()
         await go(q, "fs")
+    elif name == "ssd":
+        S["start_sticker"].update(file_id="", on=False)
+        await S.save()
+        await go(q, "ss")
+    elif name == "sso":
+        ss = S["start_sticker"]
+        if not ss["on"] and not ss["file_id"]:
+            return await q.answer("Set a sticker first.", show_alert=True)
+        ss["on"] = not ss["on"]
+        await S.save()
+        await go(q, "ss")
+    elif name == "ssp":
+        ss = S["start_sticker"]
+        if not ss["file_id"]:
+            return await q.answer("Set a sticker first.", show_alert=True)
+        await q.answer(f"Preview: shown for {ss['secs']:g}s")
+
+        async def _preview(chat=q.message.chat.id, fid=ss["file_id"], secs=float(ss["secs"])):
+            try:
+                st_msg = await client.send_sticker(chat, fid)
+                await asyncio.sleep(secs)
+                await st_msg.delete()
+            except Exception:
+                pass
+        asyncio.create_task(_preview())
     elif name == "mnt":
         await guard.set_maintenance(client, not S["maintenance"]["on"], q.from_user)
         await go(q, "mn")
@@ -961,6 +1001,28 @@ async def a_admin_add(client, m, st):
         note += "\n\n⚠️ I could not message them. Ask them to start the bot once, then send /start."
     await log(client, f"#ADMIN_ADDED\n👮 {esc(name) or 'User'} <code>{new}</code> added by {mention(m.from_user.id, m.from_user.first_name)}")
     await done(client, m, st, "admins", note=note)
+
+
+@action("ss_set")
+async def a_ss_set(client, m, st):
+    if not m.sticker:
+        return await m.reply("❌ Send a sticker (not a photo or text).")
+    S["start_sticker"]["file_id"] = m.sticker.file_id
+    await S.save()
+    await done(client, m, st, "ss")
+
+
+@action("ss_time")
+async def a_ss_time(client, m, st):
+    try:
+        secs = float(_text(m).replace("s", "").strip())
+    except ValueError:
+        return await m.reply("❌ Send a number of seconds, like 2 or 5.")
+    if not 0.5 <= secs <= 60:
+        return await m.reply("❌ Choose between 0.5 and 60 seconds.")
+    S["start_sticker"]["secs"] = int(secs) if secs == int(secs) else secs
+    await S.save()
+    await done(client, m, st, "ss")
 
 
 @action("mn_msg")

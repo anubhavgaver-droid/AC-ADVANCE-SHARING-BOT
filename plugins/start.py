@@ -1,3 +1,4 @@
+import asyncio
 import time
 
 from pyrogram import Client, filters
@@ -23,6 +24,19 @@ def _welcome(user):
     return (f"Hey {mention(user.id, user.first_name)},\n\n"
             "I am a permanent file store bot and users can access stored messages by using a "
             "shareable link given by me.\n\n<i>To know more click help button.</i>")
+
+
+async def start_sticker(client, chat_id):
+    """Sticker first, deleted after the time you set, then the welcome message appears."""
+    ss = S["start_sticker"]
+    if not (ss["on"] and ss["file_id"]):
+        return
+    try:
+        sticker = await client.send_sticker(chat_id, ss["file_id"])
+        await asyncio.sleep(float(ss["secs"]))
+        await sticker.delete()
+    except Exception as e:
+        print("start sticker failed:", e.__class__.__name__, e)
 
 
 async def _register(client, user, arg):
@@ -64,6 +78,7 @@ async def start(client, m):
         return await complete(client, tok)
     if arg and not arg.startswith("ref_"):
         return await process_payload(client, user.id, m.chat.id, arg)
+    await start_sticker(client, m.chat.id)
     await send_ui(client, m.chat.id, _welcome(user), kb(_home_rows(user.id)), "start")
 
 
