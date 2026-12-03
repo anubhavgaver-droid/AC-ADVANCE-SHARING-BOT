@@ -9,7 +9,7 @@ from pyrogram.errors import FloodWait
 import helpers
 import plugins.fsub as fsub
 import plugins.verify as verify
-from database import S, deletes, is_premium, links, tokens, users
+from database import S, deletes, is_premium, links, seen, tokens, users
 from helpers import BOT, buttons_markup, fmt_duration, hash_pass, is_admin, kb, send_ui
 from plugins.router import action, clear_state, set_state
 
@@ -25,11 +25,12 @@ async def resolve_payload(payload):
     kind, p = dec
     try:
         if kind == "l":
-            return await links.find_one({"_id": p[0]})
+            doc = await links.find_one({"_id": p[0]})
+            return doc if doc and doc.get("type") in ("custom", "multiple", "special") else None
         if kind == "s":
-            return {"channel": -int(p[0]), "ids": [int(p[1])]}
+            return {"channel": -int(p[0]), "ids": [int(p[1])], "_key": helpers.link_key(payload)}
         if kind == "b":
-            return {"channel": -int(p[0]), "from_id": int(p[1]), "to_id": int(p[2])}
+            return {"channel": -int(p[0]), "from_id": int(p[1]), "to_id": int(p[2]), "_key": helpers.link_key(payload)}
     except (ValueError, IndexError):
         pass
     return None
@@ -107,6 +108,19 @@ async def _fetch(client, link):
     return out
 
 
+async def _count_open(uid, link):
+    """Opens and unique users per link, shown in /mylinks."""
+    key = link.get("_id") or link.get("_key")
+    if not key:
+        return
+    try:
+        await links.update_one({"_id": key}, {"$inc": {"opens": 1}, "$set": {"last_open": time.time()}})
+        await seen.insert_one({"_id": f"{key}:{uid}"})  # raises if this user already opened it
+        await links.update_one({"_id": key}, {"$inc": {"uniq": 1}})
+    except Exception:
+        pass
+
+
 async def deliver(client, uid, chat_id, link, payload):
     prog = await client.send_message(chat_id, "⏳ Please wait...", reply_markup=kb([[("❌ Cancel", "cx", "danger")]]))
     key = (chat_id, prog.id)
@@ -144,6 +158,8 @@ async def deliver(client, uid, chat_id, link, payload):
     except Exception:
         pass
     await users.update_one({"_id": uid}, {"$inc": {"open_count": 1, "fu_used": len(sent)}})
+    if sent:
+        await _count_open(uid, link)
 
     # auto delete keeps running even if the user cancelled half way
     secs = link.get("autodel")

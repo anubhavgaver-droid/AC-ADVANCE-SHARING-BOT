@@ -1,5 +1,6 @@
 """Ban / unban and anti-spam. Runs before every other handler (group -1)."""
 import html
+import re
 import time
 from collections import defaultdict, deque
 
@@ -29,6 +30,8 @@ async def check(uid):
     await ensure()
     if is_admin(uid):
         return None
+    if S["maintenance"]["on"]:
+        return "maintenance"
     if uid in BANNED:
         return "banned"
     a = S["antispam"]
@@ -63,7 +66,10 @@ async def _guard_msg(client, m):
     r = await check(m.from_user.id)
     if not r:
         return
-    if r == "banned" and _notice_due(m.from_user.id):
+    if r == "maintenance":
+        if _notice_due(m.from_user.id, 20):
+            await m.reply(S["maintenance"]["msg"])
+    elif r == "banned" and _notice_due(m.from_user.id):
         await m.reply("🚫 You are banned from using this bot.")
     elif r == "muted_new":
         await m.reply(f"⏳ Too many requests. Please wait {S['antispam']['mute']} seconds.")
@@ -75,11 +81,32 @@ async def _guard_cb(client, q):
     r = await check(q.from_user.id)
     if not r:
         return
-    if r == "banned":
+    if r == "maintenance":
+        await q.answer(re.sub(r"<[^>]+>", "", S["maintenance"]["msg"])[:190], show_alert=True)
+    elif r == "banned":
         await q.answer("🚫 You are banned from using this bot.", show_alert=True)
     else:
         await q.answer("⏳ Too many requests. Slow down.", show_alert=(r == "muted_new"))
     q.stop_propagation()
+
+
+# ---------------------------------------------------------------- maintenance
+async def set_maintenance(client, on, user):
+    S["maintenance"]["on"] = bool(on)
+    await S.save()
+    await log(client, f"#MAINTENANCE_{'ON' if on else 'OFF'}\n🛠 Maintenance mode {'enabled' if on else 'disabled'} by "
+                      f"{mention(user.id, user.first_name)}")
+
+
+@Client.on_message(filters.command("maintenance") & filters.private & ADMIN)
+async def _maintenance(client, m):
+    arg = m.command[1].lower() if len(m.command) > 1 else ""
+    if arg not in ("on", "off"):
+        return await m.reply(f"🛠 Maintenance is <b>{'ON' if S['maintenance']['on'] else 'OFF'}</b>.\n\n"
+                             "Use <code>/maintenance on</code> or <code>/maintenance off</code>.\nAdmins can always use the bot.")
+    await set_maintenance(client, arg == "on", m.from_user)
+    await m.reply("🛠 Maintenance mode is now <b>ON</b>. Only admins can use the bot." if arg == "on"
+                  else "✅ Maintenance mode is now <b>OFF</b>. Everyone can use the bot again.")
 
 
 # ---------------------------------------------------------------- ban / unban

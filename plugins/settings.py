@@ -48,7 +48,7 @@ def sc_main():
         [("🌍 Refer and Earn", "s:rf")], [("⏰ Token Verification", "s:tv")], [("📢 Force Subscribe", "s:fs")],
         [("🍿 Caption", "s:cap"), ("🖼 Thumbnail", "s:th")], [("🔘 Button", "s:bt"), ("♻️ Auto Delete", "s:ad")],
         [("♾ Permanent Link", "s:pl")], [(f"🔒 Protect Content {ok(S['protect'])}", "s:prot")],
-        [("🗄 Database Channel", "s:db"), ("📜 Log Channel", "s:lg")], [("👮 Admins", "s:am"), ("🚫 Ban & Spam", "s:bn")], [("🔄 Restart", "s:rs")],
+        [("🗄 Database Channel", "s:db"), ("📜 Log Channel", "s:lg")], [("👮 Admins", "s:am"), ("🚫 Ban & Spam", "s:bn")], [("🛠 Maintenance", "s:mn"), ("🔄 Restart", "s:rs")],
         [("« Back", "home")],
     ]
     return "⚙️ <b>Settings</b>\n\nCustomize your bot as per your need.", kb(rows)
@@ -334,6 +334,15 @@ def sc_lg():
                                           [("🔔 Send Test Message", "s:lgt")], [back()]])
 
 
+@screen("mn")
+def sc_mn():
+    mt = S["maintenance"]
+    text = ("🛠 <b>Maintenance mode</b>\n\n<blockquote>When ON the bot works only for admins. Everyone else sees the message below. "
+            "Use it while you change the database, channels or settings.</blockquote>\n\n"
+            f"Status: {'ON ✅' if mt['on'] else 'OFF ❌'}\n\nMessage users see:\n{esc(mt['msg'])}")
+    return text, kb([[(f"Maintenance - {'ON ✅' if mt['on'] else 'OFF ❌'}", "s:mnt")], [("Set Message", "s:mnm")], [back()]])
+
+
 @screen("bn")
 def sc_bn():
     a = S["antispam"]
@@ -373,7 +382,7 @@ async def ask(q, act, prompt, **ctx):
 
 NAV = {"main": "main", "mt": "mt", "mta": "mt_acc", "mtm": "mt_mode", "ag": "ag", "aga": "ag_acc", "agm": "ag_mode", "pp": "pp", "ppp": "pp_plans", "ppu": "pp_upi",
        "fl": "fl", "rf": "rf", "tv": "tv", "tvd": "tv_dur", "fs": "fs", "cap": "cap", "th": "th", "thk": "th_key", "bt": "bt", "ad": "ad",
-       "pl": "pl", "db": "db", "lg": "lg", "am": "admins", "vs": "vs", "vsi": "vs_time", "fsc": "fs_ch"}
+       "pl": "pl", "db": "db", "lg": "lg", "am": "admins", "mn": "mn", "vs": "vs", "vsi": "vs_time", "fsc": "fs_ch"}
 TOGGLES = {"thb": ("thumb_blur", "th"), "ppo": ("premium_on", "pp"), "fst": ("fsub_on", "fs"), "ado": ("autodel_on", "ad"), "adg": ("getagain", "ad"),
            "plt": ("perm_on", "pl"), "prot": ("protect", "main"), "rft": ("refer_on", "rf")}
 ASKS = {  # name: (action, prompt)
@@ -396,6 +405,7 @@ ASKS = {  # name: (action, prompt)
     "adm": ("ad_msg", "Send the auto delete message. Use <code>{time}</code> for the delete time (HTML allowed)."),
     "plu": ("pl_url", "Send your redirector URL (example: https://your-redirector.vercel.app/)."),
     "plp": ("pl_param", "Send the query parameter name your redirector reads (example: <code>url</code>)."),
+    "mnm": ("mn_msg", "Send the message users should see during maintenance (HTML allowed)."),
     "bnb": ("bn_ban", "Send the user ID to ban. You can add a reason after it.\nExample: <code>123456789 spam</code>"),
     "bnu": ("bn_unban", "Send the user ID to unban."),
     "bnc": ("bn_cfg", "Send <code>limit window mute</code> in numbers.\nExample: <code>8 10 30</code> = more than 8 requests in 10 seconds mutes the user for 30 seconds."),
@@ -526,6 +536,9 @@ async def panel(client, q):
             S["fsub_channels"].pop(int(a[0]))
             await S.save()
         await go(q, "fs")
+    elif name == "mnt":
+        await guard.set_maintenance(client, not S["maintenance"]["on"], q.from_user)
+        await go(q, "mn")
     elif name == "bns":
         S["antispam"]["on"] = not S["antispam"]["on"]
         await S.save()
@@ -948,6 +961,13 @@ async def a_admin_add(client, m, st):
         note += "\n\n⚠️ I could not message them. Ask them to start the bot once, then send /start."
     await log(client, f"#ADMIN_ADDED\n👮 {esc(name) or 'User'} <code>{new}</code> added by {mention(m.from_user.id, m.from_user.first_name)}")
     await done(client, m, st, "admins", note=note)
+
+
+@action("mn_msg")
+async def a_mn_msg(client, m, st):
+    S["maintenance"]["msg"] = m.text.html if m.text else S["maintenance"]["msg"]
+    await S.save()
+    await done(client, m, st, "mn")
 
 
 @action("bn_ban")

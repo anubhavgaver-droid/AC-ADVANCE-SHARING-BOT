@@ -9,7 +9,7 @@ from pyrogram.enums import ChatMemberStatus
 from pyrogram.types import KeyboardButton, ReplyKeyboardMarkup, ReplyKeyboardRemove
 
 from database import links
-from helpers import (ADMIN, db_channel, edit_ui, encode_payload, fmt_duration, fwd_info, kb, make_link,
+from helpers import (ADMIN, db_channel, edit_ui, encode_payload, fmt_duration, fwd_info, kb, link_key, make_link,
                      parse_duration, parse_post_link)
 from plugins.router import action, clear_state, set_state
 
@@ -59,6 +59,10 @@ async def _finish(msg, uid, kind, payload=None, **data):
     """single / batch links carry everything inside the (signed) payload, lists are saved in the database."""
     try:
         code = None
+        if payload is not None:  # self-contained link: the link works without this record, it only feeds /mylinks
+            await links.update_one({"_id": link_key(payload)}, {"$setOnInsert": {
+                "type": kind, "owner": uid, "t": time.time(), "payload": payload, "selfcontained": True,
+                "opens": 0, "uniq": 0, **data}}, upsert=True)
         if payload is None:
             code = secrets.token_urlsafe(24)
             await links.insert_one({"_id": code, "type": kind, "owner": uid, "t": time.time(), **data})
@@ -100,7 +104,7 @@ async def a_link(client, m, st):
     except Exception as e:
         return await wait.edit_text(f"❌ Could not save to the database channel.\n<code>{e}</code>")
     st["trash"].append(m.id)
-    if await _finish(wait, m.from_user.id, "single", payload=encode_payload("s", abs(db_channel()), c.id)):
+    if await _finish(wait, m.from_user.id, "single", payload=encode_payload("s", abs(db_channel()), c.id), total=1):
         await _cleanup(client, m.chat.id, st)
 
 
@@ -148,7 +152,7 @@ async def a_batch(client, m, st):
     clear_state(uid)
     a, b = sorted((st["first"], mid))
     wait = await m.reply("🔄 Processing...")
-    if await _finish(wait, uid, "batch", payload=encode_payload("b", abs(ch), a, b)):
+    if await _finish(wait, uid, "batch", payload=encode_payload("b", abs(ch), a, b), channel=ch, from_id=a, to_id=b):
         await _cleanup(client, m.chat.id, st)
 
 

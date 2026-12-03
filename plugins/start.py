@@ -98,7 +98,8 @@ def _help_text(uid):
     if is_admin(uid):
         text += ("\n<b>Admin</b>\n/link - store a single message or file\n/batch - store messages from a channel (first and last)\n"
                  "/custom_batch - store random messages one by one\n/multiple_batch - store multiple random messages at once\n"
-                 "/special_link - link with its own settings\n/createcode - create premium redeem codes\n"
+                 "/special_link - create, modify or delete a special link\n/mylinks - your links and their stats\n"
+                 "/maintenance - maintenance mode on or off\n/createcode - create premium redeem codes\n"
                  "/ban, /unban, /banlist - manage banned users\n/broadcast - send a message to users\n"
                  "/settings - bot settings\n/dbinfo - database status")
     return text
