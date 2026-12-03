@@ -29,7 +29,7 @@ async def _auth(req):
         return None
     user = check_init_data(str(body.get("initData", "")), config.BOT_TOKEN)
     tok = await tokens.find_one({"_id": str(body.get("t", ""))})
-    if not user or not tok or user.get("id") != tok["uid"] or tok.get("kind") != "monetag":
+    if not user or not tok or user.get("id") != tok["uid"] or tok.get("kind") not in ("monetag", "adsgram"):
         return None
     return tok
 
@@ -139,9 +139,10 @@ async def ad_init(req):
     tok = await _auth(req)
     if not tok or tok.get("used") or time.time() - tok["t"] > 3600:
         return _err("This link has expired. Open it again from the bot.")
-    if not S["monetag"]["zone"]:
+    ident = S["monetag"]["zone"] if tok["kind"] == "monetag" else S["adsgram"]["block"]
+    if not ident:
         return _err("Ads are not set up yet.")
-    return web.json_response({"ok": True, "zone": S["monetag"]["zone"]})
+    return web.json_response({"ok": True, "provider": tok["kind"], "zone": ident})
 
 
 @routes.post("/api/ad/start")

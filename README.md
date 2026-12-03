@@ -10,6 +10,7 @@ Environment variables: `API_ID, API_HASH, BOT_TOKEN, MONGO_URI, ADMINS` (your us
 1. Send /settings to the bot (admin) -> set Database Channel and Log Channel (bot must be admin there).
 2. Monetag: add your bot as a Telegram Mini App in Monetag, create a Rewarded Interstitial zone, paste the Zone ID in Settings -> Monetag Ads -> Monetag Account.
 3. Token Verification: choose steps (1/1, 1/2, 1/3), set times, and either Shortener or Monetag (only one runs at a time).
+3b. AdsGram (optional): Settings -> AdsGram Ads -> AdsGram Account shows the values to fill in partner.adsgram.ai (Telegram direct link, Web app URL, Bot ID), then paste the Block ID. Only one of Shortener / Monetag / AdsGram runs at a time.
 4. Premium Plan -> Plans & Prices and UPI Setup.
 
 ## Files

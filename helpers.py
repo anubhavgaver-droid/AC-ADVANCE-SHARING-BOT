@@ -105,7 +105,7 @@ _SUCCESS = re.compile(r"\b(approve|generate|get file|get link|watch|verify|enabl
                       r"try again|open link|join|confirm|continue)\b")
 _PRIMARY = re.compile(r"\b(about|help|features|settings|modify|edit|premium|refer|pause|tutorial|how to|share|mode|time|"
                       r"plan|plans|account|channel|caption|thumbnail|button|permanent|protect|force|free|token|steps|"
-                      r"redirector|expire|pass code|verification|upi|message|users|list|links?|steps|blur|monetag)\b")
+                      r"redirector|expire|pass code|verification|upi|message|users|list|links?|steps|blur|monetag|adsgram)\b")
 
 
 def _style(text, explicit=None):

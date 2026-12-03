@@ -13,7 +13,7 @@ codes, joinreqs, stats, cfg = db.fs_codes, db.fs_joinreqs, db.fs_stats, db.fs_se
 
 DEFAULTS = {
     # verification
-    "provider": "off",  # off | shortener | monetag  (only one at a time)
+    "provider": "off",  # off | shortener | monetag | adsgram  (only one at a time)
     "steps": 3,  # 1, 2 or 3  (1/1, 1/2, 1/3)
     "vsteps": {
         str(i): {"on": True, "api_url": "", "api_key": "", "tutorial": "", "time": 3600}
@@ -22,6 +22,7 @@ DEFAULTS = {
     "free_dur": 86400,  # free time after the LAST step (-1 = till midnight IST)
     "verify_log": 0,
     "monetag": {"zone": "", "mode": "by_time", "some_n": 3, "tutorial": ""},
+    "adsgram": {"block": "", "mode": "by_time", "some_n": 3, "tutorial": ""},
     # premium
     "premium_on": True,
     "premium_msg": "💎 Premium gives you ad-free access, faster downloads and no verification.",
