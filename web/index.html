@@ -66,6 +66,7 @@ if (tg) { tg.ready(); tg.expand(); }
 const t = new URLSearchParams(location.search).get("t");
 const $ = (id) => document.getElementById(id);
 let zone = null;
+let provider = "monetag";
 
 function status(msg, bad) { $("status").textContent = msg || ""; $("status").className = bad ? "bad" : ""; }
 function fail(msg) { $("mark").className = "mark fail"; $("title").textContent = "Can't verify"; status(msg, true); }
@@ -78,16 +79,30 @@ async function api(path) {
   return r.json();
 }
 
-function loadSdk(z) {
+function loadSdk(provider, id) {
   return new Promise((resolve, reject) => {
     const s = document.createElement("script");
-    s.src = "https://libtl.com/sdk.js";
-    s.dataset.zone = z;
-    s.dataset.sdk = "show_" + z;
+    if (provider === "adsgram") {
+      s.src = "https://sad.adsgram.ai/js/sad.min.js";
+    } else {
+      s.src = "https://libtl.com/sdk.js";
+      s.dataset.zone = id;
+      s.dataset.sdk = "show_" + id;
+    }
     s.onload = resolve;
     s.onerror = () => reject(new Error("sdk"));
     document.head.appendChild(s);
   });
+}
+
+async function showAd() {
+  if (provider === "adsgram") {
+    const ctrl = window.Adsgram.init({ blockId: String(zone) });
+    const res = await ctrl.show(); // resolves when the ad was watched, rejects on skip / error / no ad
+    if (res && res.done === false) throw res;
+    return;
+  }
+  await window["show_" + zone]();
 }
 
 async function init() {
@@ -96,7 +111,8 @@ async function init() {
     const r = await api("/api/ad/init");
     if (!r.ok) return fail(r.error);
     zone = r.zone;
-    await loadSdk(zone);
+    provider = r.provider || "monetag";
+    await loadSdk(provider, zone);
     $("go").disabled = false;
     status("");
   } catch (e) {
@@ -111,7 +127,7 @@ $("go").addEventListener("click", async () => {
   try {
     const s = await api("/api/ad/start");
     if (!s.ok) throw new Error(s.error);
-    await window["show_" + zone]();
+    await showAd();
     status("Checking…");
     const r = await api("/api/ad/done");
     if (!r.ok) { status(r.error, true); btn.disabled = false; return; }
@@ -123,7 +139,8 @@ $("go").addEventListener("click", async () => {
     status("");
     setTimeout(() => tg && tg.close(), 1200);
   } catch (e) {
-    status("The ad did not finish. Tap Verify & Continue to try again.", true);
+    const why = e && e.description ? " (" + String(e.description).slice(0, 80) + ")" : "";
+    status("The ad did not finish" + why + ". Tap Verify & Continue to try again.", true);
     btn.disabled = false;
   }
 });
