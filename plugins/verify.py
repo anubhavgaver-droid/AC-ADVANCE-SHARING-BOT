@@ -10,6 +10,14 @@ from helpers import (BOT, fmt_duration, ist_date, kb, log, mention, send_ui, sho
                      valid_until)
 
 
+AD_PROVIDERS = ("monetag", "adsgram")
+
+
+def ad_id(prov):
+    """Monetag zone ID or AdsGram block ID."""
+    return S[prov]["zone"] if prov == "monetag" else S[prov]["block"]
+
+
 def eff_steps():
     return [i for i in range(1, int(S["steps"]) + 1) if S["vsteps"][str(i)]["on"]]
 
@@ -36,9 +44,9 @@ async def gate(uid, link):
             return None
 
     # Monetag simple modes: one ad per opened link
-    if prov == "monetag" and S["monetag"]["mode"] != "by_time":
-        mode, c = S["monetag"]["mode"], u.get("open_count", 0)
-        n = max(1, int(S["monetag"]["some_n"]))
+    if prov in AD_PROVIDERS and S[prov]["mode"] != "by_time":
+        mode, c = S[prov]["mode"], u.get("open_count", 0)
+        n = max(1, int(S[prov]["some_n"]))
         ask = mode == "every" or (mode == "alternate" and c % 2 == 0) or (mode == "some" and c % n == 0)
         return {"mode": "once", "idx": 1, "pos": 1, "total": 1} if ask else None
 
@@ -69,12 +77,12 @@ async def send_prompt(client, chat_id, uid, g, payload):
     direct = False
     token = secrets.token_urlsafe(12)
     rows = []
-    if prov == "monetag":
-        if not S["monetag"]["zone"] or not config.BASE_URL:
-            await log(client, "#ERROR\n⚠️ Monetag zone ID or BASE_URL is not set, users cannot verify.")
+    if prov in AD_PROVIDERS:
+        if not ad_id(prov) or not config.BASE_URL:
+            await log(client, f"#ERROR\n⚠️ {prov.capitalize()} ID or BASE_URL is not set, users cannot verify.")
             return await client.send_message(chat_id, "⚠️ Verification is not available right now. Try again later.")
         rows.append([("🎬 Watch Ads 🎬", WebAppInfo(url=f"{config.BASE_URL}/ad?t={token}"), "success")])
-        tut, tut_text = S["monetag"]["tutorial"], "🧊 How To Watch Ads 🧊"
+        tut, tut_text = S[prov]["tutorial"], "🧊 How To Watch Ads 🧊"
     else:
         cfg = S["vsteps"][str(g["idx"])]
         if config.BASE_URL:
@@ -99,7 +107,7 @@ async def send_prompt(client, chat_id, uid, g, payload):
     if S["premium_on"] and S["plans"]:
         rows.append([("💸 Buy Premium - No Need To Verify", "buy", "default")])
 
-    if prov == "monetag":
+    if prov in AD_PROVIDERS:
         text = ("<blockquote>To open this link please click on Watch Ads button, watch a short ad and then press Open Link.\n\n"
                 "If you do not know how to watch ads then click on How To Watch Ads button and watch the video.\n\n"
                 "This is an ads-based access pass for this link.</blockquote>")
@@ -107,14 +115,14 @@ async def send_prompt(client, chat_id, uid, g, payload):
         text = ("<blockquote>To open this link please click on Verify button, complete the verification and then press Get File.\n\n"
                 "If you do not know how to verify then click on How To Verify button and watch the video.\n\n"
                 "This is a verification-based access pass for this link.</blockquote>")
-    label = "ADS VERIFICATION" if prov == "monetag" else "TOKEN VERIFICATION"
+    label = "ADS VERIFICATION" if prov in AD_PROVIDERS else "TOKEN VERIFICATION"
     if g["mode"] == "step":
         dur = S["free_dur"] if g["pos"] == g["total"] else S["vsteps"][str(g["idx"])]["time"]
         text += f"\n\n#{label.replace(' ', '_')}:- <b>{g['pos']}/{g['total']}</b>\n⏳ Valid for: <b>{fmt_duration(dur)}</b>"
     if S["premium_on"] and S["plans"]:
         text += ("\n\nIf you want direct files without any verifications then buy bot subscription ☺️\n\n"
                  "💵 Click on Buy Premium button to buy subscription")
-    await send_ui(client, chat_id, text, kb(rows), "monetag" if prov == "monetag" else "verify")
+    await send_ui(client, chat_id, text, kb(rows), prov if prov in AD_PROVIDERS else "verify")
 
 
 async def complete(client, tok):

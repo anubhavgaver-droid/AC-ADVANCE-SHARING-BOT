@@ -44,7 +44,7 @@ def back(to="main"):
 @screen("main")
 def sc_main():
     rows = [
-        [("🎯 Monetag Ads", "s:mt")], [("💸 Premium Plan", "s:pp")], [("🆓 Free Usage Limit", "s:fl")],
+        [("🎯 Monetag Ads", "s:mt"), ("📺 AdsGram Ads", "s:ag")], [("💸 Premium Plan", "s:pp")], [("🆓 Free Usage Limit", "s:fl")],
         [("🌍 Refer and Earn", "s:rf")], [("⏰ Token Verification", "s:tv")], [("📢 Force Subscribe", "s:fs")],
         [("🍿 Caption", "s:cap"), ("🖼 Thumbnail", "s:th")], [("🔘 Button", "s:bt"), ("♻️ Auto Delete", "s:ad")],
         [("♾ Permanent Link", "s:pl")], [(f"🔒 Protect Content {ok(S['protect'])}", "s:prot")],
@@ -90,6 +90,45 @@ def sc_mt_mode():
     rows = [[(f"{ok(cur == k)} {t}" if cur == k else t, f"s:mtmm:{k}")] for k, t in
             (("every", "Every Link"), ("some", "Some Links"), ("alternate", "Alternate Links"), ("by_time", "By Time"))]
     return text, kb(rows + [[back("mt")]])
+
+
+# ---------------------------------------------------------------- AdsGram (same idea as Monetag)
+@screen("ag")
+def sc_ag():
+    m = S["adsgram"]
+    mode = {"every": "Every link", "some": f"Some links (1 ad per {m['some_n']} links)",
+            "alternate": "Alternate links", "by_time": "By time"}[m["mode"]]
+    text = ("📺 <b>AdsGram Ads</b>\n\n<blockquote>Users watch a short AdsGram ad in a mini app to unlock your links and you earn "
+            "from your own AdsGram account. Works exactly like Monetag: every link, some links, alternate links, or by time "
+            "(1/1, 1/2 or 1/3 steps).</blockquote>\n\n"
+            f"Mode: <b>{mode}</b>\nBlock ID: <code>{esc(m['block']) or 'not set'}</code>\n"
+            f"Verification provider: <b>{S['provider']}</b>\n\nOnly one provider runs at a time (Shortener, Monetag or AdsGram).")
+    rows = [[("🔑 AdsGram Account", "s:aga")], [("🎬 Ads Tutorial", "s:agt")], [("🎛 Ads Mode", "s:agm")],
+            [("⏰ Steps & Time", "s:tv")], [("🎓 Total Ads Watched Today", "s:ags")],
+            [(f"📺 AdsGram Ads - {ok(S['provider'] == 'adsgram')}", "s:agp")], [back()]]
+    return text, kb(rows)
+
+
+@screen("ag_acc")
+def sc_ag_acc():
+    b = S["adsgram"]["block"]
+    text = ("🔑 <b>AdsGram Account</b>\n\n<blockquote>1. Open partner.adsgram.ai → Platforms → New ad platform (TMA) and fill:\n"
+            f"• Telegram direct link: <code>https://t.me/{BOT['username']}</code>\n"
+            f"• Web app URL: <code>{config.BASE_URL or 'set BASE_URL'}/ad</code>\n• Bot ID: <code>{BOT['id']}</code>\n\n"
+            "2. Inside that platform create a block (Reward or Interstitial) and send its Block ID here.</blockquote>\n\n"
+            + (f"Block ID: <code>{esc(b)}</code>" if b else "You didn't add any block ID"))
+    return text, kb([[("Set Block ID", "s:agz")], [("Delete Block ID", "s:agzd")], [back("ag")]])
+
+
+@screen("ag_mode")
+def sc_ag_mode():
+    cur = S["adsgram"]["mode"]
+    text = ("🎛 <b>Ads Mode (AdsGram)</b>\n\n<blockquote>• Every link: an ad on every link a user opens.\n"
+            "• Some links: 1 ad after every N links (you set N).\n• Alternate links: ads on 1st link, no ads on 2nd, ads on 3rd...\n"
+            "• By time: steps and free time from Token Verification.</blockquote>")
+    rows = [[(f"{ok(cur == k)} {t}" if cur == k else t, f"s:agmm:{k}")] for k, t in
+            (("every", "Every Link"), ("some", "Some Links"), ("alternate", "Alternate Links"), ("by_time", "By Time"))]
+    return text, kb(rows + [[back("ag")]])
 
 
 # ---------------------------------------------------------------- Premium
@@ -146,7 +185,7 @@ def sc_tv():
     text = ("⏰ <b>Token Verification</b>\n\n<blockquote>Users watch ads or open a shortener link to unlock bot access for the "
             "time you set, and you earn whenever a user clicks. Pick how many steps (1/1, 1/2 or 1/3). Unfinished progress "
             "resets at midnight (IST).</blockquote>\n\n"
-            f"Provider: <b>{S['provider']}</b>\nSteps: <b>{n}</b>\nFree time after the last step: <b>{fmt_duration(S['free_dur'])}</b>")
+            f"Provider: <b>{S['provider']}</b> (shortener / monetag / adsgram)\nSteps: <b>{n}</b>\nFree time after the last step: <b>{fmt_duration(S['free_dur'])}</b>")
     rows = [[("⏰ First Verification", "s:vs:1")], [("⏰ Second Verification", "s:vs:2")], [("⏰ Third Verification", "s:vs:3")],
             [(f"{ok(n == k)} 1/{k}" if n == k else f"1/{k}", f"s:tvn:{k}") for k in (1, 2, 3)],
             [("⏳ Free Time After All Steps", "s:tvd")],
@@ -217,7 +256,7 @@ def sc_cap():
 
 
 THUMBS = [("default", "🖼 All other screens"), ("start", "🏠 Start / Home"), ("help", "🆘 Help"), ("about", "ℹ️ About"),
-          ("features", "✨ Features"), ("verify", "⏰ Token Verification"), ("monetag", "🎯 Monetag Ads"),
+          ("features", "✨ Features"), ("verify", "⏰ Token Verification"), ("monetag", "🎯 Monetag Ads"), ("adsgram", "📺 AdsGram Ads"),
           ("done", "✅ Verification Complete"), ("fsub", "📢 Force Subscribe"), ("premium", "💎 Premium Plans"),
           ("autodel", "♻️ Auto Delete Notice")]
 
@@ -332,12 +371,14 @@ async def ask(q, act, prompt, **ctx):
     await q.message.reply(prompt + CANCEL_LINE)
 
 
-NAV = {"main": "main", "mt": "mt", "mta": "mt_acc", "mtm": "mt_mode", "pp": "pp", "ppp": "pp_plans", "ppu": "pp_upi",
+NAV = {"main": "main", "mt": "mt", "mta": "mt_acc", "mtm": "mt_mode", "ag": "ag", "aga": "ag_acc", "agm": "ag_mode", "pp": "pp", "ppp": "pp_plans", "ppu": "pp_upi",
        "fl": "fl", "rf": "rf", "tv": "tv", "tvd": "tv_dur", "fs": "fs", "cap": "cap", "th": "th", "thk": "th_key", "bt": "bt", "ad": "ad",
        "pl": "pl", "db": "db", "lg": "lg", "am": "admins", "vs": "vs", "vsi": "vs_time", "fsc": "fs_ch"}
 TOGGLES = {"thb": ("thumb_blur", "th"), "ppo": ("premium_on", "pp"), "fst": ("fsub_on", "fs"), "ado": ("autodel_on", "ad"), "adg": ("getagain", "ad"),
            "plt": ("perm_on", "pl"), "prot": ("protect", "main"), "rft": ("refer_on", "rf")}
 ASKS = {  # name: (action, prompt)
+    "agz": ("ag_block", "Now send me your AdsGram Block ID (example: 12345 or int-12345)."),
+    "agt": ("ag_tut", "Send the link of your ads tutorial video."),
     "mtz": ("mt_zone", "Now send me your Monetag Zone ID."), "mtt": ("mt_tut", "Send the link of your ads tutorial video."),
     "ppm": ("pp_msg", "Send the new premium plan message (HTML allowed)."),
     "ppa": ("pp_add", "Send me the user ID to add premium."), "ppr": ("pp_rm", "Send me the user ID to remove premium."),
@@ -389,6 +430,23 @@ async def panel(client, q):
         S["monetag"]["zone"] = ""
         await S.save()
         await go(q, "mt_acc")
+    elif name == "agzd":
+        S["adsgram"]["block"] = ""
+        await S.save()
+        await go(q, "ag_acc")
+    elif name == "agp":  # shortener, Monetag and AdsGram never run together
+        S["provider"] = "off" if S["provider"] == "adsgram" else "adsgram"
+        await S.save()
+        await go(q, "ag")
+    elif name == "agmm":
+        if a[0] == "some":
+            return await ask(q, "ag_some", "After how many links should an ad be asked? Send a number (example: 3).")
+        S["adsgram"]["mode"] = a[0]
+        await S.save()
+        await go(q, "ag_mode")
+    elif name == "ags":
+        n = (await stats.find_one({"_id": f"{ist_date()}:adsgram:all"}) or {}).get("n", 0)
+        await q.answer(f"Total AdsGram ads watched today: {n}", show_alert=True)
     elif name == "mtp":  # monetag and shortener never run together
         S["provider"] = "off" if S["provider"] == "monetag" else "monetag"
         await S.save()
@@ -560,6 +618,32 @@ async def done(client, m, st, scr, *a, note="✅ Saved."):
 
 def _text(m):
     return (m.text or "").strip()
+
+
+@action("ag_block")
+async def a_ag_block(client, m, st):
+    t = _text(m)
+    if not t or len(t) > 40 or " " in t:
+        return await m.reply("❌ Send only the Block ID, like <code>12345</code> or <code>int-12345</code>.")
+    S["adsgram"]["block"] = t
+    await S.save()
+    await done(client, m, st, "ag_acc")
+
+
+@action("ag_tut")
+async def a_ag_tut(client, m, st):
+    S["adsgram"]["tutorial"] = _text(m)
+    await S.save()
+    await done(client, m, st, "ag")
+
+
+@action("ag_some")
+async def a_ag_some(client, m, st):
+    if not _text(m).isdigit() or int(_text(m)) < 1:
+        return await m.reply("❌ Send a number like 3.")
+    S["adsgram"].update(mode="some", some_n=int(_text(m)))
+    await S.save()
+    await done(client, m, st, "ag_mode")
 
 
 @action("mt_zone")
