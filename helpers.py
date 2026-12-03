@@ -223,6 +223,11 @@ def decode_payload(payload):
     return (kind, [rest]) if kind == "l" else None
 
 
+def link_key(payload):
+    """Short id used to list / count self-contained (/link, /batch) links."""
+    return "x" + hashlib.sha1(payload.encode()).hexdigest()[:14]
+
+
 def make_link(payload):
     tg = f"https://t.me/{BOT['username']}?start={payload}"
     if S["perm_on"]:

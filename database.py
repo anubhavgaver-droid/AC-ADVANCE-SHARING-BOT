@@ -10,6 +10,7 @@ db = _cli[config.DB_NAME]
 # own collection names, so data of any older bot in the same MongoDB never collides
 users, links, tokens, deletes = db.fs_users, db.fs_links, db.fs_tokens, db.fs_deletes
 codes, joinreqs, stats, cfg = db.fs_codes, db.fs_joinreqs, db.fs_stats, db.fs_settings
+seen = db.fs_seen  # one document per (link, user): counts unique viewers
 
 DEFAULTS = {
     # verification
@@ -53,6 +54,7 @@ DEFAULTS = {
     "db_channel": 0,
     "log_channel": 0,
     "restart": None,
+    "maintenance": {"on": False, "msg": "🛠 <b>The bot is under maintenance.</b>\n\nPlease try again in a little while."},
     "antispam": {"on": True, "limit": 8, "window": 10, "mute": 30},  # more than `limit` requests in `window` s -> muted for `mute` s
     "admins": [],  # extra admins added from the bot (owners come from the ADMINS env variable)
     "admin_info": {},
