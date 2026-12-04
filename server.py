@@ -5,11 +5,15 @@ import time
 from aiohttp import web
 
 import config
+import asyncio
+import hmac
 import html
 import re
 
+import aiohttp
+
 import helpers
-from database import S, links, tokens
+from database import S, links, rewards, tokens
 from helpers import check_init_data
 from plugins import verify
 
@@ -129,6 +133,49 @@ async def v_go(req):
     return web.json_response({"ok": True, "url": short}, headers=HEAD)
 
 
+def _can_fallback(tok):
+    """Shortener as a second way, only if it is switched on and set up for this step."""
+    if not S["ad_fallback"]:
+        return False
+    cfg = S["vsteps"].get(str(tok.get("idx")), {})
+    return bool(cfg.get("api_url") and cfg.get("api_key") and config.BASE_URL)
+
+
+@routes.post("/api/ad/fallback")
+async def ad_fallback(req):
+    """Ads cannot load for this user (network block / no ad): send a shortener verification in the bot chat instead."""
+    tok = await _auth(req)
+    if not tok or tok.get("used") or not _can_fallback(tok):
+        return _err("This option is not available right now. Please try again later.")
+    r = await tokens.update_one({"_id": tok["_id"], "used": False}, {"$set": {"used": True, "fallback": True}})
+    if not r.modified_count:
+        return _err("Already requested. Check the bot chat.")
+    g = {"mode": tok["mode"], "idx": tok["idx"], "pos": tok["pos"], "total": tok["total"]}
+    await verify.send_prompt(bot, tok["uid"], tok["uid"], g, tok["payload"], force="shortener")
+    return web.json_response({"ok": True})
+
+
+_SDK = {"t": 0.0, "body": b""}
+
+
+@routes.get("/sdk/monetag.js")
+async def sdk_proxy(_):
+    """Some networks block the ad provider's script domain. Serving the same script from our own domain is a second try."""
+    if not _SDK["body"] or time.time() - _SDK["t"] > 600:
+        try:
+            async with aiohttp.ClientSession() as s:
+                async with s.get("https://libtl.com/sdk.js", timeout=aiohttp.ClientTimeout(total=10)) as r:
+                    body = await r.read()
+                    if r.status == 200 and body:
+                        _SDK.update(body=body, t=time.time())
+        except Exception:
+            pass
+    if not _SDK["body"]:
+        return web.Response(status=502, text="unavailable")
+    return web.Response(body=_SDK["body"], content_type="application/javascript",
+                        headers={"Cache-Control": "public, max-age=300", "Access-Control-Allow-Origin": "*"})
+
+
 @routes.get("/ad")
 async def ad_page(_):
     return web.FileResponse(WEB, headers={"Cache-Control": "no-store"})
@@ -142,7 +189,7 @@ async def ad_init(req):
     ident = S["monetag"]["zone"] if tok["kind"] == "monetag" else S["adsgram"]["block"]
     if not ident:
         return _err("Ads are not set up yet.")
-    return web.json_response({"ok": True, "provider": tok["kind"], "zone": ident})
+    return web.json_response({"ok": True, "provider": tok["kind"], "zone": ident, "fallback": _can_fallback(tok)})
 
 
 @routes.post("/api/ad/start")
@@ -154,6 +201,29 @@ async def ad_start(req):
     return web.json_response({"ok": True})
 
 
+@routes.get("/reward/adsgram")
+async def adsgram_reward(req):
+    """AdsGram calls this (GET) from its server when a user finishes a rewarded ad: ?userid=[userId]&key=<secret>"""
+    key = req.query.get("key", "")
+    secret = S["adsgram"].get("secret", "")
+    uid = req.query.get("userid", "")
+    if not secret or not hmac.compare_digest(key, secret) or not uid.isdigit():
+        return web.Response(status=403, text="forbidden")
+    await rewards.insert_one({"uid": int(uid), "t": time.time(), "used": False})
+    return web.Response(text="ok")
+
+
+async def _reward_seen(tok):
+    """Waits a few seconds for AdsGram's server callback that belongs to this ad view."""
+    for _ in range(14):
+        r = await rewards.find_one_and_update(
+            {"uid": tok["uid"], "used": False, "t": {"$gte": (tok.get("started") or 0) - 5}}, {"$set": {"used": True}})
+        if r:
+            return True
+        await asyncio.sleep(0.7)
+    return False
+
+
 @routes.post("/api/ad/done")
 async def ad_done(req):
     tok = await _auth(req)
@@ -161,6 +231,8 @@ async def ad_done(req):
         return _err("This link has expired. Open it again from the bot.")
     if not tok.get("started") or time.time() - tok["started"] < config.MIN_AD_SECS:
         return _err("The ad was not completed. Tap the button and watch it again.")
+    if tok["kind"] == "adsgram" and S["adsgram"].get("reward_check") and not await _reward_seen(tok):
+        return _err("The ad is not confirmed yet. Wait a few seconds and tap Verify & Continue again.")
     await verify.complete(bot, tok)
     return web.json_response({"ok": True})
 

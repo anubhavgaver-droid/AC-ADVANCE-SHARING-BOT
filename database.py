@@ -10,10 +10,12 @@ db = _cli[config.DB_NAME]
 # own collection names, so data of any older bot in the same MongoDB never collides
 users, links, tokens, deletes = db.fs_users, db.fs_links, db.fs_tokens, db.fs_deletes
 codes, joinreqs, stats, cfg = db.fs_codes, db.fs_joinreqs, db.fs_stats, db.fs_settings
+rewards = db.fs_rewards  # AdsGram "reward" callbacks (server side proof that an ad was watched)
 seen = db.fs_seen  # one document per (link, user): counts unique viewers
 
 DEFAULTS = {
     # verification
+    "ad_fallback": True,  # ads cannot load / no ad -> offer the shortener instead (if one is set up)
     "provider": "off",  # off | shortener | monetag | adsgram  (only one at a time)
     "steps": 3,  # 1, 2 or 3  (1/1, 1/2, 1/3)
     "vsteps": {
@@ -23,7 +25,7 @@ DEFAULTS = {
     "free_dur": 86400,  # free time after the LAST step (-1 = till midnight IST)
     "verify_log": 0,
     "monetag": {"zone": "", "mode": "by_time", "some_n": 3, "tutorial": ""},
-    "adsgram": {"block": "", "mode": "by_time", "some_n": 3, "tutorial": ""},
+    "adsgram": {"block": "", "mode": "by_time", "some_n": 3, "tutorial": "", "reward_check": False, "secret": ""},
     # premium
     "premium_on": True,
     "premium_msg": "💎 Premium gives you ad-free access, faster downloads and no verification.",
