@@ -1,6 +1,7 @@
 kurigram
 tgcrypto
 motor
-aiohttp
+aiohttp[speedups]
+uvloop; sys_platform != "win32"
 qrcode[pil]
 python-dotenv

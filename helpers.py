@@ -339,6 +339,23 @@ async def log(client, text, key="log_channel"):
         pass
 
 
+_session = None
+
+
+def http():
+    """One shared aiohttp session for every outgoing request (connection pool, DNS cache). Created inside the running loop."""
+    global _session
+    if _session is None or _session.closed:
+        _session = aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=60, ttl_dns_cache=300),
+                                         timeout=aiohttp.ClientTimeout(total=20))
+    return _session
+
+
+async def close_http():
+    if _session is not None and not _session.closed:
+        await _session.close()
+
+
 async def shorten(api_url, api_key, url):
     api_url = (api_url or "").strip().rstrip("/")
     if not api_url or not api_key:
@@ -346,13 +363,12 @@ async def shorten(api_url, api_key, url):
     if not api_url.startswith("http"):
         api_url = "https://" + api_url
     try:
-        async with aiohttp.ClientSession() as s:
-            async with s.get(
-                f"{api_url}/api",
-                params={"api": api_key, "url": url, "format": "json"},
-                timeout=aiohttp.ClientTimeout(total=15),
-            ) as r:
-                data = await r.json(content_type=None)
+        async with http().get(
+            f"{api_url}/api",
+            params={"api": api_key, "url": url, "format": "json"},
+            timeout=aiohttp.ClientTimeout(total=15),
+        ) as r:
+            data = await r.json(content_type=None)
         return data.get("shortenedUrl") or data.get("shortened_url")
     except Exception:
         return None

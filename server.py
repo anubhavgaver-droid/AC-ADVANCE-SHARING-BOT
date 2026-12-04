@@ -1,23 +1,24 @@
-"""Small web server (Render needs an open port) + Monetag mini app API."""
+"""Web server (Render needs an open port): health checks, Monetag / AdsGram mini app API, verify page, permanent link."""
+import asyncio
+import collections
+import hmac
+import html
 import os
+import re
 import time
 
 from aiohttp import web
 
 import config
-import asyncio
-import hmac
-import html
-import re
-
-import aiohttp
-
+import database
 import helpers
 from database import S, links, rewards, tokens
 from helpers import check_init_data
 from plugins import verify
 
 bot = None  # set by bot.py
+READY = False  # set by bot.py once the database and Telegram are up; /health answers before that
+START = time.time()
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "index.html")
 routes = web.RouteTableDef()
 
@@ -36,6 +37,25 @@ async def _auth(req):
     if not user or not tok or user.get("id") != tok["uid"] or tok.get("kind") not in ("monetag", "adsgram"):
         return None
     return tok
+
+
+@routes.get("/health")
+async def health(req):
+    """Plain "ok" answers instantly (use this for pingers). /health?deep=1 also checks the database and Telegram."""
+    if not req.query.get("deep"):
+        return web.Response(text="ok")
+    t = time.time()
+    try:
+        await asyncio.wait_for(database.db.command("ping"), 2)
+        db_ok = True
+    except Exception:
+        db_ok = False
+    tg_ok = bool(bot and getattr(bot, "is_connected", False))
+    good = READY and db_ok and tg_ok
+    return web.json_response({"status": "ok" if good else "degraded", "ready": READY, "db": db_ok,
+                              "db_ms": round((time.time() - t) * 1000), "telegram": tg_ok,
+                              "uptime_s": int(time.time() - START), "version": config.VERSION},
+                             status=200 if good else 503, headers={"Cache-Control": "no-store"})
 
 
 @routes.get("/")
@@ -163,11 +183,10 @@ async def sdk_proxy(_):
     """Some networks block the ad provider's script domain. Serving the same script from our own domain is a second try."""
     if not _SDK["body"] or time.time() - _SDK["t"] > 600:
         try:
-            async with aiohttp.ClientSession() as s:
-                async with s.get("https://libtl.com/sdk.js", timeout=aiohttp.ClientTimeout(total=10)) as r:
-                    body = await r.read()
-                    if r.status == 200 and body:
-                        _SDK.update(body=body, t=time.time())
+            async with helpers.http().get("https://libtl.com/sdk.js") as r:
+                body = await r.read()
+                if r.status == 200 and body:
+                    _SDK.update(body=body, t=time.time())
         except Exception:
             pass
     if not _SDK["body"]:
@@ -237,7 +256,56 @@ async def ad_done(req):
     return web.json_response({"ok": True})
 
 
+# ---------------------------------------------------------------- middleware
+OPEN_PATHS = {"/health", "/"}
+_HITS = {}
+LIMIT, WINDOW = 90, 60  # API calls per IP per minute (a normal user needs about 5)
+
+
+def _ip(req):
+    return (req.headers.get("X-Forwarded-For", "").split(",")[0].strip() or req.remote or "?")
+
+
+def _limited(ip, now=None):
+    now = now or time.time()
+    dq = _HITS.setdefault(ip, collections.deque())
+    dq.append(now)
+    while dq and now - dq[0] > WINDOW:
+        dq.popleft()
+    if len(_HITS) > 5000:  # keep memory small
+        for k in [k for k, v in _HITS.items() if not v or now - v[-1] > WINDOW]:
+            _HITS.pop(k, None)
+    return len(dq) > LIMIT
+
+
+def _fail(req, status, msg, retry):
+    h = {"Retry-After": str(retry), "Cache-Control": "no-store"}
+    if req.path.startswith("/api/"):
+        return web.json_response({"ok": False, "error": msg}, status=status, headers=h)
+    return web.Response(status=status, text=msg, headers=h)
+
+
+@web.middleware
+async def guard_mw(req, handler):
+    if not READY and req.path not in OPEN_PATHS:
+        return _fail(req, 503, "Starting up. Please try again in a few seconds.", 5)
+    if req.path.startswith("/api/") and _limited(_ip(req)):
+        return _fail(req, 429, "Too many requests. Please slow down.", 10)
+    try:
+        resp = await handler(req)
+    except web.HTTPException:
+        raise
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:  # one broken request must never take the server down
+        import traceback
+        traceback.print_exc()
+        return _fail(req, 500, f"Server error ({e.__class__.__name__}). Please try again.", 3)
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    return resp
+
+
 def make_app():
-    app = web.Application()
+    app = web.Application(middlewares=[guard_mw], client_max_size=64 * 1024)
     app.add_routes(routes)
     return app

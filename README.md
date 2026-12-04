@@ -18,3 +18,10 @@ Environment variables: `API_ID, API_HASH, BOT_TOKEN, MONGO_URI, ADMINS` (your us
 - bot.py - starts bot + web server + auto-delete loop
 - server.py + web/index.html - Monetag mini app page and API
 - plugins/start.py, generator.py, delivery.py, verify.py, premium.py, fsub.py, settings.py, router.py
+
+## Keeping the server awake (Render)
+- `/health` answers "ok" in milliseconds, even while the bot is still starting. `/health?deep=1` also shows database and Telegram status (503 if something is down).
+- Inside the bot: a keep-alive pings the public `/health` every ~4 minutes (turn off with `KEEPALIVE=0`), a watchdog restarts the process if Telegram stays disconnected for 5 minutes, and background loops restart themselves if they crash.
+- Outside: in cron-job.org create a job for `https://YOUR-SERVICE.onrender.com/health` every 5 minutes (expect HTTP 200). A second pinger (for example UptimeRobot, HEAD request) a few minutes apart is a good backup.
+- Limits of the free plan (Render docs): a free web service spins down after 15 minutes without inbound traffic, Render may restart it at any time, and the 750 free instance hours per month are shared by ALL free web services of the workspace. One always-on service uses about 720-744 hours, so two always-on services run out of hours and Render suspends them until next month. For a bot that must never sleep, use a paid instance (Starter).
+- Each restart is announced in the log channel (#BOT_STARTED / #BOT_RESTARTED), so you can see how often it happens.
