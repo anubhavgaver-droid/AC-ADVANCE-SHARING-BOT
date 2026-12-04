@@ -12,6 +12,7 @@
     --muted: var(--tg-theme-hint-color, #6b7280);
     --accent: var(--tg-theme-button-color, #2f7cf6);
     --accent-fg: var(--tg-theme-button-text-color, #ffffff);
+    --line: rgba(127, 127, 127, .35);
     --ok: #1f9d55;
     --bad: #d6453d;
   }
@@ -38,13 +39,17 @@
   h1 { font-size: 22px; line-height: 1.25; margin: 0 0 8px; font-weight: 650; }
   p { margin: 0; color: var(--muted); }
   button {
-    margin-top: 28px; width: 100%; padding: 16px; border: 0; border-radius: 14px;
+    margin-top: 14px; width: 100%; padding: 16px; border: 0; border-radius: 14px;
     background: var(--accent); color: var(--accent-fg); font: inherit; font-weight: 600; cursor: pointer;
   }
+  button.alt { background: transparent; color: var(--fg); border: 1px solid var(--line); }
   button:disabled { opacity: .5; cursor: default; }
   button:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
+  #go { margin-top: 28px; }
   #status { margin-top: 14px; min-height: 1.5em; font-size: 14px; }
   #status.bad { color: var(--bad); }
+  #code { margin-top: 10px; font-size: 12px; opacity: .7; }
+  [hidden] { display: none !important; }
   @media (prefers-reduced-motion: reduce) { .mark { transition: none; } }
 </style>
 </head>
@@ -58,19 +63,19 @@
   <h1 id="title">Verify to continue</h1>
   <p id="sub">Watch a short ad to unlock your file. It takes about 10 seconds.</p>
   <button id="go" type="button" disabled>Verify &amp; Continue</button>
+  <button id="retry" class="alt" type="button" hidden>Try again</button>
+  <button id="alt" class="alt" type="button" hidden>Verify another way</button>
   <p id="status" role="status" aria-live="polite">Loading…</p>
+  <p id="code"></p>
 </main>
 <script>
 const tg = window.Telegram && window.Telegram.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
 const t = new URLSearchParams(location.search).get("t");
 const $ = (id) => document.getElementById(id);
-let zone = null;
-let provider = "monetag";
+let zone = null, provider = "monetag", fallback = false;
 
 function status(msg, bad) { $("status").textContent = msg || ""; $("status").className = bad ? "bad" : ""; }
-function fail(msg) { $("mark").className = "mark fail"; $("title").textContent = "Can't verify"; status(msg, true); }
-
 async function api(path) {
   const r = await fetch(path, {
     method: "POST", headers: { "Content-Type": "application/json" },
@@ -79,45 +84,73 @@ async function api(path) {
   return r.json();
 }
 
-function loadSdk(provider, id) {
-  return new Promise((resolve, reject) => {
+// loads one script and waits for it; resolves true only if the ad function really exists afterwards
+function loadScript(src, attrs, ready) {
+  return new Promise((resolve) => {
     const s = document.createElement("script");
-    if (provider === "adsgram") {
-      s.src = "https://sad.adsgram.ai/js/sad.min.js";
-    } else {
-      s.src = "https://libtl.com/sdk.js";
-      s.dataset.zone = id;
-      s.dataset.sdk = "show_" + id;
-    }
-    s.onload = resolve;
-    s.onerror = () => reject(new Error("sdk"));
+    s.src = src;
+    Object.keys(attrs || {}).forEach((k) => { s.dataset[k] = attrs[k]; });
+    const timer = setTimeout(() => resolve(false), 9000);
+    s.onload = () => { clearTimeout(timer); setTimeout(() => resolve(ready()), 150); };
+    s.onerror = () => { clearTimeout(timer); resolve(false); };
     document.head.appendChild(s);
   });
+}
+
+// some networks block the ad provider: try the provider directly, then through our own server
+async function loadSdk() {
+  if (provider === "adsgram") {
+    const ready = () => !!(window.Adsgram && window.Adsgram.init);
+    return (await loadScript("https://sad.adsgram.ai/js/sad.min.js", {}, ready)) ||
+           (await loadScript("https://sad.adsgram.ai/js/sad.min.js?r=" + Date.now(), {}, ready));
+  }
+  const ready = () => typeof window["show_" + zone] === "function";
+  const attrs = { zone: String(zone), sdk: "show_" + zone };
+  return (await loadScript("https://libtl.com/sdk.js", attrs, ready)) ||
+         (await loadScript("/sdk/monetag.js", attrs, ready));
 }
 
 async function showAd() {
   if (provider === "adsgram") {
     const ctrl = window.Adsgram.init({ blockId: String(zone) });
-    const res = await ctrl.show(); // resolves when the ad was watched, rejects on skip / error / no ad
+    const res = await ctrl.show(); // resolves when watched; rejects on skip / error / no ad
     if (res && res.done === false) throw res;
     return;
   }
   await window["show_" + zone]();
 }
 
+function problem(title, text, code) {
+  $("mark").className = "mark fail";
+  $("title").textContent = title;
+  $("sub").textContent = text;
+  $("go").hidden = true;
+  $("retry").hidden = false;
+  $("alt").hidden = !fallback;
+  $("code").textContent = code ? "Error: " + code : "";
+  status("");
+}
+
 async function init() {
-  if (!tg || !tg.initData) return fail("Open this page from the bot.");
-  try {
-    const r = await api("/api/ad/init");
-    if (!r.ok) return fail(r.error);
-    zone = r.zone;
-    provider = r.provider || "monetag";
-    await loadSdk(provider, zone);
-    $("go").disabled = false;
-    status("");
-  } catch (e) {
-    fail("The ad could not load. Check your connection and reopen.");
+  $("retry").hidden = true; $("alt").hidden = true; $("code").textContent = "";
+  $("mark").className = "mark"; $("title").textContent = "Verify to continue";
+  $("sub").textContent = "Watch a short ad to unlock your file. It takes about 10 seconds.";
+  $("go").hidden = false; $("go").disabled = true;
+  status("Loading…");
+  if (!tg || !tg.initData) { fallback = false; return problem("Open from the bot", "Open this page from the bot's Watch Ads button.", "NO_TELEGRAM"); }
+  let r;
+  try { r = await api("/api/ad/init"); }
+  catch (e) { return problem("Can't reach the server", "Check your internet connection and try again.", "SERVER_UNREACHABLE"); }
+  fallback = !!r.fallback;
+  if (!r.ok) return problem("Can't verify", r.error, "LINK_EXPIRED");
+  zone = r.zone; provider = r.provider || "monetag";
+  if (!(await loadSdk())) {
+    return problem("The ad could not load",
+      "Your network may be blocking the ad provider. Switch between Wi-Fi and mobile data, or turn your VPN on or off, then try again.",
+      "AD_SDK_BLOCKED");
   }
+  $("go").disabled = false;
+  status("");
 }
 
 $("go").addEventListener("click", async () => {
@@ -126,7 +159,7 @@ $("go").addEventListener("click", async () => {
   status("Loading ad…");
   try {
     const s = await api("/api/ad/start");
-    if (!s.ok) throw new Error(s.error);
+    if (!s.ok) return problem("Can't verify", s.error, "LINK_EXPIRED");
     await showAd();
     status("Checking…");
     const r = await api("/api/ad/done");
@@ -135,13 +168,34 @@ $("go").addEventListener("click", async () => {
     $("tick").setAttribute("opacity", "1");
     $("title").textContent = "Verified";
     $("sub").textContent = "Go back to the chat and tap Get File.";
-    btn.hidden = true;
+    btn.hidden = true; $("alt").hidden = true; $("retry").hidden = true;
     status("");
     setTimeout(() => tg && tg.close(), 1200);
   } catch (e) {
     const why = e && e.description ? " (" + String(e.description).slice(0, 80) + ")" : "";
     status("The ad did not finish" + why + ". Tap Verify & Continue to try again.", true);
     btn.disabled = false;
+    $("alt").hidden = !fallback; // no ad available / skipped: offer the other method too
+  }
+});
+
+$("retry").addEventListener("click", init);
+
+$("alt").addEventListener("click", async () => {
+  const b = $("alt");
+  b.disabled = true;
+  try {
+    const r = await api("/api/ad/fallback");
+    if (!r.ok) { b.disabled = false; return status(r.error, true); }
+    $("mark").className = "mark done";
+    $("title").textContent = "Check the bot chat";
+    $("sub").textContent = "I sent you a new verification message in the chat. Open it to continue.";
+    $("go").hidden = true; $("retry").hidden = true; b.hidden = true;
+    status("");
+    setTimeout(() => tg && tg.close(), 1800);
+  } catch (e) {
+    b.disabled = false;
+    status("Something went wrong. Try again.", true);
   }
 });
 
