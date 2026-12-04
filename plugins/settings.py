@@ -2,6 +2,7 @@
 import asyncio
 import html
 import os
+import secrets
 import sys
 import time
 from datetime import datetime
@@ -106,7 +107,7 @@ def sc_ag():
             f"Verification provider: <b>{S['provider']}</b>\n\nOnly one provider runs at a time (Shortener, Monetag or AdsGram).")
     rows = [[("🔑 AdsGram Account", "s:aga")], [("🎬 Ads Tutorial", "s:agt")], [("🎛 Ads Mode", "s:agm")],
             [("⏰ Steps & Time", "s:tv")], [("🎓 Total Ads Watched Today", "s:ags")],
-            [(f"📺 AdsGram Ads - {ok(S['provider'] == 'adsgram')}", "s:agp")], [back()]]
+            [("🔔 Reward URL", "s:agr")], [(f"📺 AdsGram Ads - {ok(S['provider'] == 'adsgram')}", "s:agp")], [back()]]
     return text, kb(rows)
 
 
@@ -119,6 +120,19 @@ def sc_ag_acc():
             "2. Inside that platform create a block (Reward or Interstitial) and send its Block ID here.</blockquote>\n\n"
             + (f"Block ID: <code>{esc(b)}</code>" if b else "You didn't add any block ID"))
     return text, kb([[("Set Block ID", "s:agz")], [("Delete Block ID", "s:agzd")], [back("ag")]])
+
+
+@screen("ag_rw")
+def sc_ag_rw():
+    m = S["adsgram"]
+    url = f"{config.BASE_URL or 'set BASE_URL'}/reward/adsgram?userid=[userId]&key={m['secret']}"
+    text = ("🔔 <b>AdsGram Reward URL</b>\n\n<blockquote>AdsGram's server calls this link when a user finishes a rewarded ad. "
+            "With the server check ON, a verification counts only after AdsGram confirms it, so nobody can fake it.\n\n"
+            "Paste the link below in AdsGram → your block → Reward url. Keep <code>[userId]</code> exactly as it is.</blockquote>\n\n"
+            f"<code>{esc(url)}</code>\n\nServer check: {'ON ✅' if m['reward_check'] else 'OFF ❌'}\n"
+            "Turn it ON only after the Reward URL is saved in AdsGram, and only for Reward blocks.")
+    return text, kb([[(f"Server Check - {'ON ✅' if m['reward_check'] else 'OFF ❌'}", "s:agrt")],
+                     [("🔄 New Secret Key", "s:agrn")], [back("ag")]])
 
 
 @screen("ag_mode")
@@ -186,11 +200,13 @@ def sc_tv():
     text = ("⏰ <b>Token Verification</b>\n\n<blockquote>Users watch ads or open a shortener link to unlock bot access for the "
             "time you set, and you earn whenever a user clicks. Pick how many steps (1/1, 1/2 or 1/3). Unfinished progress "
             "resets at midnight (IST).</blockquote>\n\n"
-            f"Provider: <b>{S['provider']}</b> (shortener / monetag / adsgram)\nSteps: <b>{n}</b>\nFree time after the last step: <b>{fmt_duration(S['free_dur'])}</b>")
+            f"Provider: <b>{S['provider']}</b> (shortener / monetag / adsgram)\n"
+            "If an ad cannot load (network block or no ad), the user can switch to the shortener, when it is set up.\nSteps: <b>{n}</b>\nFree time after the last step: <b>{fmt_duration(S['free_dur'])}</b>")
     rows = [[("⏰ First Verification", "s:vs:1")], [("⏰ Second Verification", "s:vs:2")], [("⏰ Third Verification", "s:vs:3")],
             [(f"{ok(n == k)} 1/{k}" if n == k else f"1/{k}", f"s:tvn:{k}") for k in (1, 2, 3)],
             [("⏳ Free Time After All Steps", "s:tvd")],
             [(f"🔗 Shortener Verification - {ok(S['provider'] == 'shortener')}", "s:tvp")],
+            [(f"Ads fail → Shortener - {'ON ✅' if S['ad_fallback'] else 'OFF ❌'}", "s:tvf")],
             [("📢 Verify Log Channel", "s:tvl")], [back()]]
     return text, kb(rows)
 
@@ -396,7 +412,7 @@ async def ask(q, act, prompt, **ctx):
 NAV = {"main": "main", "mt": "mt", "mta": "mt_acc", "mtm": "mt_mode", "ag": "ag", "aga": "ag_acc", "agm": "ag_mode", "pp": "pp", "ppp": "pp_plans", "ppu": "pp_upi",
        "fl": "fl", "rf": "rf", "tv": "tv", "tvd": "tv_dur", "fs": "fs", "cap": "cap", "th": "th", "thk": "th_key", "bt": "bt", "ad": "ad",
        "pl": "pl", "db": "db", "lg": "lg", "am": "admins", "mn": "mn", "ss": "ss", "vs": "vs", "vsi": "vs_time", "fsc": "fs_ch"}
-TOGGLES = {"thb": ("thumb_blur", "th"), "ppo": ("premium_on", "pp"), "fst": ("fsub_on", "fs"), "ado": ("autodel_on", "ad"), "adg": ("getagain", "ad"),
+TOGGLES = {"tvf": ("ad_fallback", "tv"), "thb": ("thumb_blur", "th"), "ppo": ("premium_on", "pp"), "fst": ("fsub_on", "fs"), "ado": ("autodel_on", "ad"), "adg": ("getagain", "ad"),
            "plt": ("perm_on", "pl"), "prot": ("protect", "main"), "rft": ("refer_on", "rf")}
 ASKS = {  # name: (action, prompt)
     "agz": ("ag_block", "Now send me your AdsGram Block ID (example: 12345 or int-12345)."),
@@ -455,6 +471,21 @@ async def panel(client, q):
         S["monetag"]["zone"] = ""
         await S.save()
         await go(q, "mt_acc")
+    elif name == "agr":
+        if not S["adsgram"]["secret"]:
+            S["adsgram"]["secret"] = secrets.token_urlsafe(18)
+            await S.save()
+        await go(q, "ag_rw")
+    elif name == "agrt":
+        if not S["adsgram"]["reward_check"] and not S["adsgram"]["secret"]:
+            return await q.answer("Open Reward URL first.", show_alert=True)
+        S["adsgram"]["reward_check"] = not S["adsgram"]["reward_check"]
+        await S.save()
+        await go(q, "ag_rw")
+    elif name == "agrn":
+        S["adsgram"]["secret"] = secrets.token_urlsafe(18)
+        await S.save()
+        await go(q, "ag_rw")
     elif name == "agzd":
         S["adsgram"]["block"] = ""
         await S.save()

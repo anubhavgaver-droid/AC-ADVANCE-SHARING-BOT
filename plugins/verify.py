@@ -72,8 +72,8 @@ async def gate(uid, link):
     return {"mode": "step", "idx": eff[vstep], "pos": vstep + 1, "total": m}
 
 
-async def send_prompt(client, chat_id, uid, g, payload):
-    prov = S["provider"]
+async def send_prompt(client, chat_id, uid, g, payload, force=None):
+    prov = force or S["provider"]
     direct = False
     token = secrets.token_urlsafe(12)
     rows = []
