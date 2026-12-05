@@ -12,7 +12,7 @@ from pyrogram import Client, filters
 from pyrogram.errors import FloodWait, MessageNotModified
 
 from database import links
-from helpers import (ADMIN, IST, db_channel, decode_payload, encode_payload, fmt_duration, hash_pass, kb,
+from helpers import (ADMIN, IST, Copy, db_channel, decode_payload, encode_payload, fmt_duration, hash_pass, kb,
                      make_link, parse_duration)
 from plugins.router import STATE, action, clear_state, set_state
 
@@ -103,7 +103,7 @@ def _link_msg(code, total):
     url = make_link(encode_payload("l", code))
     share = "https://t.me/share/url?url=" + urllib.parse.quote(url)
     return (f"🔗 <b>Here is your link:</b>\n\n<code>{url}</code>\n\n📦 Total files: <b>{total}</b>",
-            kb([[("✏️ MODIFY LINK", f"sl:o:{code}")], [("♻️ SHARE URL", share)]]))
+            kb([[("📋 COPY LINK", Copy(url))], [("✏️ MODIFY LINK", f"sl:o:{code}")], [("♻️ SHARE URL", share)]]))
 
 
 def _panel(doc):
@@ -214,7 +214,7 @@ async def _dispatch(client, q, uid, op, code, arg):
     if op == "gl":
         url = make_link(encode_payload("l", c))
         return await _show(q, f"🔗 <b>Here is your link:</b>\n\n<code>{url}</code>", kb(
-            [[("♻️ SHARE URL", "https://t.me/share/url?url=" + urllib.parse.quote(url))], [("« BACK", f"sl:o:{c}")]]))
+            [[("📋 COPY LINK", Copy(url))], [("♻️ SHARE URL", "https://t.me/share/url?url=" + urllib.parse.quote(url))], [("« BACK", f"sl:o:{c}")]]))
     if op == "e":
         return await _show(q, *_edit_screen(doc))
     if op == "ea":

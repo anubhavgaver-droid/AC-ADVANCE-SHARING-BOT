@@ -9,7 +9,7 @@ from pyrogram import Client, filters
 
 import config
 from database import S, add_premium, codes, get_user
-from helpers import ADMIN, IST, all_admins, fmt_duration, kb, log, mention, send_ui
+from helpers import ADMIN, IST, Copy, all_admins, fmt_duration, kb, log, mention, send_ui
 from plugins.router import action, clear_state, set_state
 
 
@@ -49,7 +49,8 @@ async def plan(client, q):
     await client.send_photo(
         q.message.chat.id, _qr(S["upi_id"], S["upi_name"], p["price"]),
         caption=(f"💳 <b>{days_label(p['days'])} — ₹{p['price']}</b>\n\nUPI ID: <code>{S['upi_id']}</code>\n"
-                 "Scan the QR or pay to the UPI ID, then send your payment screenshot here.\n\n/cancel - cancel this process."))
+                 "Scan the QR or pay to the UPI ID, then send your payment screenshot here.\n\n/cancel - cancel this process."),
+        reply_markup=kb([[("📋 Copy UPI ID", Copy(S["upi_id"]))]]))
 
 
 @action("pay_ss")

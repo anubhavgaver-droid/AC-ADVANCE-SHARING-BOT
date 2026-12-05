@@ -6,7 +6,7 @@ from pyrogram.types import WebAppInfo
 
 import config
 from database import S, get_user, is_premium, stats, tokens, users
-from helpers import (BOT, fmt_duration, ist_date, kb, log, mention, send_ui, shorten,
+from helpers import (BOT, fmt_duration, is_dead_user, ist_date, kb, log, mention, send_ui, shorten,
                      valid_until)
 
 
@@ -146,7 +146,12 @@ async def complete(client, tok):
     d = ist_date()
     for k in (f"{d}:{tok['kind']}:{tok['idx']}", f"{d}:{tok['kind']}:all"):
         await stats.update_one({"_id": k}, {"$inc": {"n": 1}}, upsert=True)
-    await send_ui(client, uid, msg, kb([[("📥 Get File", f"gf:{tok['_id']}")]]), "done")
+    try:
+        await send_ui(client, uid, msg, kb([[("📥 Get File", f"gf:{tok['_id']}")]]), "done")
+    except Exception as e:
+        if not is_dead_user(e):
+            raise
+        await users.update_one({"_id": uid}, {"$set": {"blocked": True}})  # blocked the bot meanwhile; the verification still counts
     u = await get_user(uid) or {}
     await log(client, f"#VERIFIED\n✅ Verification {tok['pos']}/{tok['total']} ({tok['kind']}) by "
                       f"{mention(uid, u.get('name'))} <code>{uid}</code>", key="verify_log")

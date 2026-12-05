@@ -9,7 +9,7 @@ from pyrogram.enums import ChatMemberStatus
 from pyrogram.types import KeyboardButton, ReplyKeyboardMarkup, ReplyKeyboardRemove
 
 from database import links
-from helpers import (ADMIN, db_channel, edit_ui, encode_payload, fmt_duration, fwd_info, kb, link_key, make_link,
+from helpers import (ADMIN, Copy, db_channel, edit_ui, encode_payload, fmt_duration, fwd_info, kb, link_key, make_link,
                      parse_duration, parse_post_link)
 from plugins.router import action, clear_state, set_state
 
@@ -48,7 +48,8 @@ async def _need_db(m):
 
 def _link_view(payload, code=None, total=None):
     url = make_link(payload)
-    rows = [[("🔗 Open Link", url), ("♻️ Share URL", "https://t.me/share/url?url=" + urllib.parse.quote(url))]]
+    rows = [[("📋 Copy Link", Copy(url))],
+            [("🔗 Open Link", url), ("♻️ Share URL", "https://t.me/share/url?url=" + urllib.parse.quote(url))]]
     if code:
         rows.append([("⚙️ Link Settings", f"sp:o:{code}")])
     count = f"\n\n📦 Total files: <b>{total}</b>" if total else ""

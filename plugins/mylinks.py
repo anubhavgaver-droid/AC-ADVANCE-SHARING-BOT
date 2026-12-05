@@ -5,7 +5,7 @@ from datetime import datetime
 from pyrogram import Client, filters
 
 from database import links
-from helpers import ADMIN, IST, encode_payload, is_owner, kb, make_link
+from helpers import ADMIN, IST, Copy, encode_payload, is_owner, kb, make_link
 
 PER = 8
 ICONS = {"single": "🔗", "batch": "📦", "custom": "🧩", "multiple": "🗂", "special": "⭐"}
@@ -61,7 +61,7 @@ def _detail(doc, page):
         lines += [f"Premium only: {'yes' if doc.get('premium_only') else 'no'}", f"Pass code: {'set' if doc.get('passhash') else 'not set'}"]
     lines += ["", f"<code>{url}</code>"]
     share = "https://t.me/share/url?url=" + urllib.parse.quote(url)
-    rows = [[("♻️ SHARE URL", share)]]
+    rows = [[("📋 COPY LINK", Copy(url))], [("♻️ SHARE URL", share)]]
     if doc["type"] == "special":
         rows.append([("✏️ MODIFY LINK", f"sl:o:{doc['_id']}")])
     rows.append([("🗑 REMOVE FROM LIST" if doc.get("selfcontained") else "🗑 DELETE", f"ml:dc:{doc['_id']}:{page}", "danger")])

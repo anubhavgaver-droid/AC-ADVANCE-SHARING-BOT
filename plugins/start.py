@@ -1,11 +1,12 @@
 import asyncio
 import time
+import urllib.parse
 
 from pyrogram import Client, filters
 
 import config
 from database import S, add_premium, ensure_user, get_user, is_premium, tokens
-from helpers import ADMIN, BOT, START, fmt_duration, is_admin, kb, log, mention, send_ui, show
+from helpers import ADMIN, BOT, Copy, START, fmt_duration, is_admin, kb, log, mention, send_ui, show
 from plugins.delivery import process_payload
 from datetime import datetime
 from helpers import IST
@@ -179,6 +180,9 @@ async def _refer(client, q):
     if not S["refer_on"]:
         return await q.answer("Referral is disabled.", show_alert=True)
     await q.answer()
+    link = f"https://t.me/{BOT['username']}?start=ref_{q.from_user.id}"
     await q.message.reply(
         f"👥 <b>Refer and Earn</b>\n\nShare your link. For every new user who joins with it you get "
-        f"<b>{S['refer_days']} day(s)</b> of free premium.\n\n<code>https://t.me/{BOT['username']}?start=ref_{q.from_user.id}</code>")
+        f"<b>{S['refer_days']} day(s)</b> of free premium.\n\n<code>{link}</code>",
+        reply_markup=kb([[("📋 Copy Referral Link", Copy(link))],
+                         [("♻️ Share Link", "https://t.me/share/url?url=" + urllib.parse.quote(link))]]))

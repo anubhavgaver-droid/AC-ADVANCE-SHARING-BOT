@@ -15,7 +15,7 @@ import database
 from database import S, add_premium, stats, users
 import menu
 from plugins import guard
-from helpers import (ADMIN, BOT, HASHTAGS, IST, edit_ui, fmt_duration, fwd_info, is_admin, ist_date, is_owner, kb, log,
+from helpers import (ADMIN, BOT, HASHTAGS, Copy, IST, edit_ui, fmt_duration, fwd_info, is_admin, ist_date, is_owner, kb, log,
                      mention, parse_duration)
 from plugins.router import action, clear_state, set_state
 
@@ -80,7 +80,8 @@ def sc_mt_acc():
             f"In your Monetag account add your bot @{BOT['username']} as your Telegram Mini App, create a zone and "
             f"send its ID here.</blockquote>\n\nWeb app URL: <code>{config.BASE_URL or 'set BASE_URL'}/ad</code>\n\n"
             + (f"Zone ID: <code>{esc(z)}</code>" if z else "You didn't add any zone ID"))
-    return text, kb([[("Set Zone ID", "s:mtz")], [("Delete Zone ID", "s:mtzd")], [back("mt")]])
+    return text, kb([[("📋 Copy Web App URL", Copy(f"{config.BASE_URL}/ad"))], [("Set Zone ID", "s:mtz")],
+                     [("Delete Zone ID", "s:mtzd")], [back("mt")]])
 
 
 @screen("mt_mode")
@@ -119,7 +120,9 @@ def sc_ag_acc():
             f"• Web app URL: <code>{config.BASE_URL or 'set BASE_URL'}/ad</code>\n• Bot ID: <code>{BOT['id']}</code>\n\n"
             "2. Inside that platform create a block (Reward or Interstitial) and send its Block ID here.</blockquote>\n\n"
             + (f"Block ID: <code>{esc(b)}</code>" if b else "You didn't add any block ID"))
-    return text, kb([[("Set Block ID", "s:agz")], [("Delete Block ID", "s:agzd")], [back("ag")]])
+    return text, kb([[("📋 Copy Direct Link", Copy(f"https://t.me/{BOT['username']}")),
+                      ("📋 Copy Web App URL", Copy(f"{config.BASE_URL}/ad"))], [("📋 Copy Bot ID", Copy(str(BOT["id"])))],
+                     [("Set Block ID", "s:agz")], [("Delete Block ID", "s:agzd")], [back("ag")]])
 
 
 @screen("ag_rw")
@@ -131,7 +134,7 @@ def sc_ag_rw():
             "Paste the link below in AdsGram → your block → Reward url. Keep <code>[userId]</code> exactly as it is.</blockquote>\n\n"
             f"<code>{esc(url)}</code>\n\nServer check: {'ON ✅' if m['reward_check'] else 'OFF ❌'}\n"
             "Turn it ON only after the Reward URL is saved in AdsGram, and only for Reward blocks.")
-    return text, kb([[(f"Server Check - {'ON ✅' if m['reward_check'] else 'OFF ❌'}", "s:agrt")],
+    return text, kb([[("📋 Copy Reward URL", Copy(url))], [(f"Server Check - {'ON ✅' if m['reward_check'] else 'OFF ❌'}", "s:agrt")],
                      [("🔄 New Secret Key", "s:agrn")], [back("ag")]])
 
 

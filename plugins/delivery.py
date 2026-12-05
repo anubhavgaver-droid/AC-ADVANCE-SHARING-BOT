@@ -92,10 +92,16 @@ async def process_payload(client, uid, chat_id, payload, bypass=False):
                 return await verify.send_prompt(client, chat_id, uid, g, payload)
         await deliver(client, uid, chat_id, link, payload)
     except Exception as e:
+        if helpers.is_dead_user(e):  # the user blocked the bot: normal, just remember it (broadcasts skip them)
+            await users.update_one({"_id": uid}, {"$set": {"blocked": True}})
+            return
         import traceback
         traceback.print_exc()
         await helpers.log(client, f"#ERROR\n⚠️ Error for user <code>{uid}</code>: <code>{e.__class__.__name__}: {e}</code>")
-        await client.send_message(chat_id, "⚠️ Something went wrong. Please try again in a moment.")
+        try:
+            await client.send_message(chat_id, "⚠️ Something went wrong. Please try again in a moment.")
+        except Exception:
+            pass
 
 
 async def _fetch(client, link):
