@@ -23,6 +23,14 @@ BOT = {"username": "", "id": 0}
 START = time.time()
 IST = timezone(timedelta(hours=5, minutes=30))  # Asia/Kolkata
 
+DEAD_USER = ("UserIsBlocked", "InputUserDeactivated", "UserDeactivated", "UserDeactivatedBan", "PeerIdInvalid", "ChatWriteForbidden")
+
+
+def is_dead_user(e):
+    """True for errors that only mean "this user blocked the bot / deleted the account"."""
+    return e.__class__.__name__ in DEAD_USER
+
+
 def is_admin(uid):
     return uid in config.ADMINS or uid in S["admins"]
 
@@ -95,6 +103,19 @@ def fmt_duration(s):
 
 
 # ---------------------------------------------------------------- telegram helpers
+try:  # "copy text" buttons (Kurigram / recent Pyrofork)
+    from pyrogram.types import CopyTextButton
+except Exception:
+    CopyTextButton = None
+
+
+class Copy:
+    """Use as a button value: ("📋 Copy Link", Copy(url)). Tapping the button copies the text."""
+
+    def __init__(self, text):
+        self.text = str(text)[:256]  # Telegram limit
+
+
 try:  # Kurigram / recent Pyrofork: coloured buttons
     from pyrogram.enums import ButtonStyle as BS
 except Exception:
@@ -103,7 +124,7 @@ except Exception:
 _DANGER = re.compile(r"\b(delete|remove|cancel|close|reject|clear|stop|restart|disable|disabled|off)\b")
 _SUCCESS = re.compile(r"\b(approve|generate|get file|get link|watch|verify|enable|add|set|create|save|resume|yes|buy|"
                       r"try again|open link|join|confirm|continue)\b")
-_PRIMARY = re.compile(r"\b(about|help|features|settings|modify|edit|premium|refer|pause|tutorial|how to|share|mode|time|"
+_PRIMARY = re.compile(r"\b(about|help|features|settings|modify|edit|premium|refer|pause|tutorial|how to|share|copy|mode|time|"
                       r"plan|plans|account|channel|caption|thumbnail|button|permanent|protect|force|free|token|steps|"
                       r"redirector|expire|pass code|verification|upi|message|users|list|links?|steps|blur|monetag|adsgram)\b")
 
@@ -134,20 +155,31 @@ def _style(text, explicit=None):
 
 
 def kb(rows):
-    """rows of (text, value) or (text, value, "primary" | "success" | "danger" | "default")."""
+    """rows of (text, value) or (text, value, "primary" | "success" | "danger" | "default").
+    value: callback data, a URL, WebAppInfo or Copy(text)."""
     out = []
     for r in rows:
         row = []
         for item in r:
             t, v = item[0], item[1]
             style = _style(t, item[2] if len(item) > 2 else None)
-            kw = {"web_app": v} if isinstance(v, WebAppInfo) else (
-                {"url": v} if v.startswith(("http://", "https://", "tg://")) else {"callback_data": v})
+            if isinstance(v, Copy):
+                if CopyTextButton is None:
+                    continue  # library without copy buttons: leave the button out
+                kw = {"copy_text": CopyTextButton(text=v.text)}
+            elif isinstance(v, WebAppInfo):
+                kw = {"web_app": v}
+            else:
+                kw = {"url": v} if v.startswith(("http://", "https://", "tg://")) else {"callback_data": v}
             try:
                 row.append(B(t, style=style, **kw) if style else B(t, **kw))
-            except TypeError:  # library without button styles: plain button
-                row.append(B(t, **kw))
-        out.append(row)
+            except TypeError:  # library without button styles
+                try:
+                    row.append(B(t, **kw))
+                except TypeError:
+                    continue
+        if row:
+            out.append(row)
     return M(out)
 
 
